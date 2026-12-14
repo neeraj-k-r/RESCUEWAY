@@ -23,15 +23,43 @@ export interface TacticalMapProps {
 
 const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
 
-// Projects lat/lng onto a 0..1000 x 0..600 tactical SVG viewport centered around Kochi mock coords
-function projectToSvg(point: LatLng): { x: number; y: number } {
-  const minLng = 76.254;
-  const maxLng = 76.283;
-  const minLat = 9.920;
-  const maxLat = 9.944;
+interface Bounds {
+  minLat: number;
+  maxLat: number;
+  minLng: number;
+  maxLng: number;
+}
 
-  const x = ((point.lng - minLng) / (maxLng - minLng)) * 1000;
-  const y = (1 - (point.lat - minLat) / (maxLat - minLat)) * 600;
+function computeBounds(points: LatLng[], fallbackCenter: LatLng): Bounds {
+  const valid = points.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+  if (valid.length === 0) {
+    return {
+      minLat: fallbackCenter.lat - 0.012,
+      maxLat: fallbackCenter.lat + 0.012,
+      minLng: fallbackCenter.lng - 0.016,
+      maxLng: fallbackCenter.lng + 0.016,
+    };
+  }
+
+  let minLat = Math.min(...valid.map((p) => p.lat));
+  let maxLat = Math.max(...valid.map((p) => p.lat));
+  let minLng = Math.min(...valid.map((p) => p.lng));
+  let maxLng = Math.max(...valid.map((p) => p.lng));
+
+  const padLat = Math.max(0.012, (maxLat - minLat) * 0.35);
+  const padLng = Math.max(0.016, (maxLng - minLng) * 0.35);
+
+  return {
+    minLat: minLat - padLat,
+    maxLat: maxLat + padLat,
+    minLng: minLng - padLng,
+    maxLng: maxLng + padLng,
+  };
+}
+
+function projectWithBounds(point: LatLng, b: Bounds): { x: number; y: number } {
+  const x = ((point.lng - b.minLng) / Math.max(0.0001, b.maxLng - b.minLng)) * 1000;
+  const y = (1 - (point.lat - b.minLat) / Math.max(0.0001, b.maxLat - b.minLat)) * 600;
   return { x, y };
 }
 
@@ -128,6 +156,7 @@ const GoogleMapLayer: React.FC<TacticalMapProps & { apiKey: string }> = ({
 };
 
 const FallbackTacticalSvgMap: React.FC<TacticalMapProps> = ({
+  center = MAP_DEFAULT_CENTER,
   routePolylines = [],
   accidentLocation,
   userLocation,
@@ -137,6 +166,21 @@ const FallbackTacticalSvgMap: React.FC<TacticalMapProps> = ({
   showCorridorBadge = false,
   className = 'w-full h-full',
 }) => {
+  const bounds = useMemo(() => {
+    const pts: LatLng[] = [
+      center,
+      ...(userLocation ? [userLocation] : []),
+      ...(accidentLocation ? [accidentLocation] : []),
+      ...(hospital ? [hospital.location] : []),
+      ...ambulances.map((a) => a.location),
+      ...junctions.map((j) => j.location),
+      ...routePolylines.flatMap((p) => p.path),
+    ];
+    return computeBounds(pts, center);
+  }, [accidentLocation, ambulances, center, hospital, junctions, routePolylines, userLocation]);
+
+  const projectToSvg = (pt: LatLng) => projectWithBounds(pt, bounds);
+
   return (
     <div className={`relative overflow-hidden bg-[#0D131F] select-none ${className}`}>
       <svg
