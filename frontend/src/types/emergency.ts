@@ -72,6 +72,7 @@ export interface HospitalFacility {
   phone?: string | null;
   distanceMeters?: number;
   isPartner?: boolean;
+  availableBeds?: number | null;
   icuBed: string;
   bedStatus: 'RESERVED' | 'AVAILABLE' | 'OCCUPIED';
   traumaTeam: string;

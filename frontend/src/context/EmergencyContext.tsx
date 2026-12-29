@@ -80,6 +80,7 @@ interface EmergencyContextValue {
   completeTrip: () => Promise<void>;
   clearJunction: (id: string) => Promise<void>;
   toggleHospitalStandby: () => Promise<void>;
+  updateHospitalBeds: (delta: number) => Promise<void>;
   toggleDriverOnline: () => Promise<void>;
   acknowledgeYield: () => void;
 }
@@ -159,7 +160,7 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const refreshLiveState = useCallback(async () => {
     try {
-      const nearby = await rescueApi.getNearby(userLocation.lat, userLocation.lng, 25);
+      const nearby = await rescueApi.getNearby(userLocation.lat, userLocation.lng, 50);
       setAmbulances(
         nearby.ambulances.map((a, idx) => {
           const isSelfDriver = user && user.role === 'DRIVER' && a.driver_id === user.id;
@@ -188,6 +189,7 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           phone: h.phone,
           distanceMeters: h.distance_meters !== undefined ? Number(h.distance_meters) : undefined,
           isPartner: h.is_partner ?? false,
+          availableBeds: h.available_beds,
           location: { lat: Number(h.lat), lng: Number(h.lng) },
           icuBed:
             h.available_beds !== null
@@ -786,6 +788,31 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     notify(nextOpen ? 'Hospital Bay Open for Incoming Trauma' : 'Hospital Bay Paused');
   }, [authToken, hospital, notify]);
 
+  const updateHospitalBeds = useCallback(
+    async (delta: number) => {
+      if (!authToken || !hospital) return;
+      const current = hospital.availableBeds ?? 0;
+      const nextBeds = Math.max(0, current + delta);
+      await rescueApi.updateHospitalAvailability(authToken, hospital.id, {
+        availableBeds: nextBeds,
+      });
+      setHospitals((prev) =>
+        prev.map((h) =>
+          h.id === hospital.id
+            ? {
+                ...h,
+                availableBeds: nextBeds,
+                icuBed: `${nextBeds} Beds Available`,
+                bedStatus: nextBeds > 0 ? 'AVAILABLE' : 'OCCUPIED',
+              }
+            : h
+        )
+      );
+      notify(`Updated available beds to ${nextBeds}`);
+    },
+    [authToken, hospital, notify]
+  );
+
   const toggleDriverOnline = useCallback(async () => {
     if (!authToken || !user) return;
     const nextOnline = !user.isOnline;
@@ -840,6 +867,7 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         completeTrip,
         clearJunction,
         toggleHospitalStandby,
+        updateHospitalBeds,
         toggleDriverOnline,
         acknowledgeYield,
       }}

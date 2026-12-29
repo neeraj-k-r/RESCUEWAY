@@ -6,7 +6,7 @@ import { findNearbyRealHospitals, searchRealHospitals } from '../services/places
 const nearbyQuerySchema = z.object({
   lat: z.coerce.number().min(-90).max(90),
   lng: z.coerce.number().min(-180).max(180),
-  radiusKm: z.coerce.number().positive().max(100).optional().default(25),
+  radiusKm: z.coerce.number().positive().max(150).optional().default(50),
 });
 
 const searchHospitalsSchema = z.object({
@@ -87,7 +87,7 @@ export async function getNearbyEntities(req: Request, res: Response): Promise<vo
          ORDER BY distance_meters ASC`,
         [lat, lng, radiusMeters]
       ),
-      findNearbyRealHospitals(lat, lng, radiusMeters, 25),
+      findNearbyRealHospitals(lat, lng, radiusMeters, 50),
     ]);
 
     const partnerHospitals = dbHospitalsResult.rows.map((h) => ({

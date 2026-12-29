@@ -39,8 +39,8 @@ interface TomTomSearchResponse {
 export async function findNearbyRealHospitals(
   lat: number,
   lng: number,
-  radiusMeters = 25000,
-  limit = 25
+  radiusMeters = 50000,
+  limit = 50
 ): Promise<RealHospitalPlace[]> {
   if (!env.TOMTOM_API_KEY || env.TOMTOM_API_KEY.trim().length === 0) {
     return [];

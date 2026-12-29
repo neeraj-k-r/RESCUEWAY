@@ -230,7 +230,7 @@ export const rescueApi = {
       token
     ),
 
-  getNearby: (lat: number, lng: number, radiusKm = 25) =>
+  getNearby: (lat: number, lng: number, radiusKm = 50) =>
     apiRequest<{
       ambulances: Array<{
         id: string;

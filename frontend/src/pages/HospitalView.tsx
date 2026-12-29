@@ -21,6 +21,7 @@ export const HospitalView: React.FC = () => {
     hospital,
     hospitals,
     toggleHospitalStandby,
+    updateHospitalBeds,
     notify,
   } = useEmergency();
 
@@ -90,15 +91,43 @@ export const HospitalView: React.FC = () => {
         {hospital && hospital.isPartner && (
           <>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div className="p-3 rounded-xl bg-[#161E2E] border border-white/[0.08] flex items-center gap-3">
-                <div className="w-9 h-9 rounded-lg bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-400 shrink-0">
-                  <BedDouble className="w-4 h-4" />
+              <div className="p-3 rounded-xl bg-[#161E2E] border border-white/[0.08] flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-lg bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-400 shrink-0">
+                    <BedDouble className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-slate-100">{hospital.icuBed}</p>
+                    <p className="text-[11px] font-semibold text-emerald-400">
+                      {hospital.bedStatus}
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-xs font-bold text-slate-100">{hospital.icuBed}</p>
-                  <p className="text-[11px] font-semibold text-emerald-400">
-                    {hospital.bedStatus}
-                  </p>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() =>
+                      updateHospitalBeds(-1).catch((err) => notify((err as Error).message))
+                    }
+                    className="px-2 py-1 rounded-md bg-slate-800 border border-white/10 text-xs font-bold text-slate-200 hover:bg-slate-700 cursor-pointer"
+                  >
+                    -1
+                  </button>
+                  <button
+                    onClick={() =>
+                      updateHospitalBeds(1).catch((err) => notify((err as Error).message))
+                    }
+                    className="px-2 py-1 rounded-md bg-emerald-500/20 border border-emerald-500/40 text-xs font-bold text-emerald-300 hover:bg-emerald-500/30 cursor-pointer"
+                  >
+                    +1
+                  </button>
+                  <button
+                    onClick={() =>
+                      updateHospitalBeds(5).catch((err) => notify((err as Error).message))
+                    }
+                    className="px-2 py-1 rounded-md bg-blue-500/20 border border-blue-500/40 text-xs font-bold text-blue-300 hover:bg-blue-500/30 cursor-pointer"
+                  >
+                    +5
+                  </button>
                 </div>
               </div>
 
