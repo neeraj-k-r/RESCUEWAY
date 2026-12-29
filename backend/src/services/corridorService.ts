@@ -61,6 +61,17 @@ export async function notifyPoliceCorridor(
   const io = getIoInstance();
   const notifiedOfficerIds: string[] = [];
 
+  if (io) {
+    io.to('role:CITIZEN').emit('traffic:corridor_alert', {
+      incidentId: payload.incidentId,
+      incidentCode: payload.incidentCode,
+      status: payload.status,
+      severity: payload.severity,
+      ambulancePlateNumber: payload.plateNumber,
+      etaSeconds: payload.totalEtaSeconds,
+    });
+  }
+
   for (const officer of officersRes.rows) {
     notifiedOfficerIds.push(officer.id);
     const junctionEtaSeconds = Math.max(

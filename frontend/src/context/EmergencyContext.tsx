@@ -234,8 +234,29 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             routeToAccident: row.status === 'ACCEPTED' ? row.route_coordinates : [],
             routeToHospital: row.status === 'PATIENT_PICKED' ? row.route_coordinates : [],
           });
+
+          // Populate Traffic Alerts tab from active incident
+          if (row.status === 'ACCEPTED' || row.status === 'PATIENT_PICKED') {
+            setTrafficAlerts([
+              {
+                id: `active-${row.id}`,
+                title:
+                  row.status === 'PATIENT_PICKED'
+                    ? `Green Corridor Active • ${row.plate_number ?? 'Ambulance'} → ${row.hospital_name ?? 'Hospital'}`
+                    : `Ambulance Dispatched • ${row.plate_number ?? 'Ambulance'} En Route (#${row.incident_code})`,
+                corridor: `${row.incident_type}${row.distance_km ? ` • ${row.distance_km} km corridor` : ''}`,
+                distanceMeters: row.distance_km ? Math.round(row.distance_km * 1000) : 500,
+                severity: 'CRITICAL',
+                timestamp: 'Active now',
+                active: true,
+              },
+            ]);
+          } else {
+            setTrafficAlerts([]);
+          }
         } else {
           setIncident(null);
+          setTrafficAlerts([]);
         }
       }
     } catch (err) {
@@ -429,6 +450,29 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       });
     });
 
+    socket.on('traffic:corridor_alert', (payload: {
+      incidentCode: string;
+      status: string;
+      ambulancePlateNumber: string;
+      etaSeconds: number;
+    }) => {
+      setTrafficAlerts((prev) => [
+        {
+          id: `corridor-${Date.now()}`,
+          title: `Green Corridor • ${payload.ambulancePlateNumber} (#${payload.incidentCode})`,
+          corridor:
+            payload.status === 'PATIENT_PICKED'
+              ? 'Transporting Patient to Hospital • Please Keep Left Lane Clear'
+              : 'Ambulance Dispatched to Crash Site • Keep Lane Clear',
+          distanceMeters: 500,
+          severity: 'CRITICAL',
+          timestamp: 'Just now',
+          active: true,
+        },
+        ...prev.filter((a) => !a.id.startsWith('active-')),
+      ]);
+    });
+
     socket.on('police:corridor_alert', (payload: {
       incidentId: string;
       incidentCode: string;
@@ -475,6 +519,18 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     socket.on('commuter:yield_alert', (payload: CommuterYieldAlert) => {
       setCommuterYieldAlert(payload);
+      setTrafficAlerts((prev) => [
+        {
+          id: `yield-${Date.now()}`,
+          title: `YIELD ALERT • ${payload.ambulancePlate} (${payload.distanceMeters}m behind)`,
+          corridor: 'Pull to the left and clear the lane immediately',
+          distanceMeters: payload.distanceMeters,
+          severity: 'CRITICAL',
+          timestamp: 'Just now',
+          active: true,
+        },
+        ...prev,
+      ]);
       notify(`YIELD: Ambulance ${payload.ambulancePlate} ${payload.distanceMeters}m behind!`);
     });
 
