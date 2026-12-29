@@ -310,22 +310,24 @@ const LiveLeafletDarkMap: React.FC<TacticalMapProps> = ({
         .addTo(group);
     }
 
-    // Ambulance units
+    // Ambulance units with live directional heading indicator
     for (const amb of ambulances) {
       const isSelf = Boolean(myDriverId && amb.driverId === myDriverId);
       const pos = isSelf && userLocation ? userLocation : amb.location;
+      const heading = amb.heading ?? 0;
       boundsPoints.push([pos.lat, pos.lng]);
       const ambIcon = L.divIcon({
         className: '',
-        iconSize: [isSelf ? 90 : 60, 26],
-        iconAnchor: [isSelf ? 45 : 30, 13],
-        html: `<div style="padding:2px 8px;border-radius:8px;background:${
+        iconSize: [isSelf ? 96 : 68, 28],
+        iconAnchor: [isSelf ? 48 : 34, 14],
+        html: `<div style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:9999px;background:${
           isSelf ? '#EA580C' : '#F97316'
         };border:2px solid ${
           isSelf ? '#FFFFFF' : '#FFEDD5'
-        };color:#FFFFFF;font-weight:800;font-size:10px;white-space:nowrap;box-shadow:0 0 18px rgba(249,115,22,0.85);">+ ${amb.callsign}${
-          isSelf ? ' (YOU)' : ''
-        }</div>`,
+        };color:#FFFFFF;font-weight:800;font-size:10px;white-space:nowrap;box-shadow:0 0 18px rgba(249,115,22,0.9);">
+          <span style="display:inline-block;transform:rotate(${heading}deg);font-size:10px;line-height:1;">▲</span>
+          <span>${amb.callsign}${isSelf ? ' (YOU)' : ''}</span>
+        </div>`,
       });
       L.marker([pos.lat, pos.lng], {
         icon: ambIcon,

@@ -259,7 +259,7 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setAmbulances((prev) =>
           prev.map((a) =>
             user && user.role === 'DRIVER' && a.driverId === user.id
-              ? { ...a, location: coords }
+              ? { ...a, location: coords, heading: pos.coords.heading ?? a.heading ?? 0 }
               : a
           )
         );
@@ -394,14 +394,37 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       refreshLiveState();
     });
 
-    socket.on('ambulance:location', (payload: { driverId: string; lat: number; lng: number }) => {
-      setAmbulances((prev) =>
-        prev.map((a) =>
-          a.driverId === payload.driverId
-            ? { ...a, location: { lat: payload.lat, lng: payload.lng } }
-            : a
-        )
-      );
+    socket.on('ambulance:location', (payload: { driverId: string; lat: number; lng: number; heading?: number }) => {
+      setAmbulances((prev) => {
+        const exists = prev.some((a) => a.driverId === payload.driverId);
+        if (exists) {
+          return prev.map((a) =>
+            a.driverId === payload.driverId
+              ? {
+                  ...a,
+                  location: { lat: payload.lat, lng: payload.lng },
+                  heading: payload.heading ?? a.heading,
+                }
+              : a
+          );
+        }
+        return [
+          ...prev,
+          {
+            id: `live-${payload.driverId}`,
+            callsign: `AMB-${String(prev.length + 1).padStart(2, '0')}`,
+            driverName: 'Active Unit',
+            driverId: payload.driverId,
+            plateNumber: 'LIVE',
+            type: 'ALS',
+            rating: 4.9,
+            phone: '',
+            location: { lat: payload.lat, lng: payload.lng },
+            heading: payload.heading ?? 0,
+            status: 'DISPATCHED',
+          },
+        ];
+      });
     });
 
     socket.on('police:corridor_alert', (payload: {

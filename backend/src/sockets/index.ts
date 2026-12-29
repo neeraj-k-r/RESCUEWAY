@@ -85,18 +85,15 @@ export function initializeSockets(io: Server): void {
           flushedToDb,
         });
 
-        // Broadcast live driver telemetry and evaluate 1.2km forward yield geofence
+        // Broadcast live driver telemetry to all connected clients
         if (user.role === 'DRIVER') {
-          io.to('role:CITIZEN')
-            .to('role:POLICE')
-            .to('role:HOSPITAL')
-            .emit('ambulance:location', {
-              driverId: user.userId,
-              lat: entry.lat,
-              lng: entry.lng,
-              heading: entry.heading,
-              updatedAt: entry.updatedAt,
-            });
+          io.emit('ambulance:location', {
+            driverId: user.userId,
+            lat: entry.lat,
+            lng: entry.lng,
+            heading: entry.heading,
+            updatedAt: entry.updatedAt,
+          });
 
           await evaluateForwardYieldGeofence(user.userId, entry.lat, entry.lng);
         }

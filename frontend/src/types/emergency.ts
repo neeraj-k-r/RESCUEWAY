@@ -50,6 +50,7 @@ export interface AmbulanceUnit {
   rating: number;
   phone: string;
   location: LatLng;
+  heading?: number;
   status: 'AVAILABLE' | 'DISPATCHED' | 'TRANSPORTING';
 }
 
