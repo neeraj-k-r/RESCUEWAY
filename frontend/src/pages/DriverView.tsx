@@ -9,10 +9,23 @@ import {
 } from 'lucide-react';
 import { TacticalMap } from '../components/TacticalMap';
 import { useEmergency } from '../context/EmergencyContext';
-import type { HospitalFacility } from '../types/emergency';
+import type { HospitalFacility, LatLng } from '../types/emergency';
+
+function haversineKm(a: LatLng, b: LatLng): number {
+  const R = 6371;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const sinLat = Math.sin(dLat / 2);
+  const sinLng = Math.sin(dLng / 2);
+  const h =
+    sinLat * sinLat + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * sinLng * sinLng;
+  return Number((2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h))).toFixed(2));
+}
 
 export const DriverView: React.FC = () => {
   const {
+    user,
     userLocation,
     incident,
     ambulances,
@@ -34,7 +47,15 @@ export const DriverView: React.FC = () => {
   }, [hospitals, selectedHospitalId]);
 
   const chosenHospital: HospitalFacility | undefined =
-    hospitals.find((h) => h.id === selectedHospitalId) ?? hospitals[0] ?? hospital ?? undefined;
+    hospitals.find((h) => h.id === incident?.hospitalId) ??
+    hospitals.find((h) => h.id === selectedHospitalId) ??
+    hospitals[0] ??
+    hospital ??
+    undefined;
+
+  const attachedHospitalDistanceKm = chosenHospital
+    ? haversineKm(userLocation, chosenHospital.location)
+    : null;
 
   const etaMins = incident ? Math.max(1, Math.ceil(incident.etaSeconds / 60)) : 0;
   const isTransporting = incident?.status === 'PATIENT_PICKED';
@@ -84,6 +105,7 @@ export const DriverView: React.FC = () => {
           ambulances={ambulances}
           hospital={chosenHospital ?? hospital}
           hospitals={hospitals}
+          myDriverId={user?.role === 'DRIVER' ? user.id : null}
         />
 
         {incident && incident.status !== 'COMPLETED' && (
@@ -127,19 +149,36 @@ export const DriverView: React.FC = () => {
                 </span>
               </div>
 
-              <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between">
-                <div>
+              <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between gap-2">
+                <div className="min-w-0">
                   <p className="text-[11px] text-slate-400 uppercase font-semibold">Target</p>
-                  <p className="text-sm font-bold text-slate-100">
+                  <p className="text-sm font-bold text-slate-100 truncate">
                     {isTransporting
                       ? chosenHospital?.name ?? 'Assigned Hospital'
                       : incident.address}
                   </p>
                 </div>
-                <span className="px-2 py-1 rounded-lg bg-slate-800 text-[11px] font-mono-hud text-slate-300">
+                <span className="px-2 py-1 rounded-lg bg-slate-800 text-[11px] font-mono-hud text-slate-300 shrink-0">
                   #{incident.code}
                 </span>
               </div>
+
+              {chosenHospital && (
+                <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-1.5 min-w-0 text-slate-300">
+                    <Building2 className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                    <span className="truncate">
+                      Attached Hospital:{' '}
+                      <strong className="text-slate-100">{chosenHospital.name}</strong>
+                    </span>
+                  </div>
+                  <span className="font-mono-hud font-bold text-blue-300 shrink-0">
+                    {attachedHospitalDistanceKm !== null
+                      ? `${attachedHospitalDistanceKm} km`
+                      : '—'}
+                  </span>
+                </div>
+              )}
             </div>
 
             {incident.status === 'REPORTED' && (

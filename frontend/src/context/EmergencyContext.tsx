@@ -161,18 +161,23 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     try {
       const nearby = await rescueApi.getNearby(userLocation.lat, userLocation.lng, 15);
       setAmbulances(
-        nearby.ambulances.map((a, idx) => ({
-          id: a.id,
-          callsign: `AMB-${String(idx + 1).padStart(2, '0')}`,
-          driverName: a.driver_name,
-          driverId: a.driver_id,
-          plateNumber: a.plate_number,
-          type: a.ambulance_type,
-          rating: 4.9,
-          phone: '',
-          location: { lat: Number(a.lat), lng: Number(a.lng) },
-          status: a.status === 'BUSY' ? 'TRANSPORTING' : a.status,
-        }))
+        nearby.ambulances.map((a, idx) => {
+          const isSelfDriver = user && user.role === 'DRIVER' && a.driver_id === user.id;
+          return {
+            id: a.id,
+            callsign: `AMB-${String(idx + 1).padStart(2, '0')}`,
+            driverName: a.driver_name,
+            driverId: a.driver_id,
+            plateNumber: a.plate_number,
+            type: a.ambulance_type,
+            rating: 4.9,
+            phone: '',
+            location: isSelfDriver
+              ? userLocation
+              : { lat: Number(a.lat), lng: Number(a.lng) },
+            status: a.status === 'BUSY' ? 'TRANSPORTING' : a.status,
+          };
+        })
       );
 
       setHospitals(
@@ -243,6 +248,16 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setUserLocation(coords);
         setIsGpsLocked(true);
         setGpsAccuracyMeters(Math.round(pos.coords.accuracy));
+
+        // Keep the logged-in driver's own ambulance marker synced with their live GPS
+        setAmbulances((prev) =>
+          prev.map((a) =>
+            user && user.role === 'DRIVER' && a.driverId === user.id
+              ? { ...a, location: coords }
+              : a
+          )
+        );
+
         if (socketRef.current?.connected) {
           socketRef.current.emit('location:update', {
             lat: coords.lat,
@@ -258,7 +273,7 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     );
 
     return () => navigator.geolocation.clearWatch(watchId);
-  }, []);
+  }, [user]);
 
   // Real-time Socket.io connection & initial DB hydration
   useEffect(() => {
@@ -473,7 +488,10 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, [authToken, notify, refreshLiveState, userLocation]);
 
   const activeAmbulance =
-    ambulances.find((a) => a.id === incident?.assignedAmbulanceId) ?? ambulances[0] ?? null;
+    ambulances.find((a) => a.driverId === user?.id) ??
+    ambulances.find((a) => a.id === incident?.assignedAmbulanceId) ??
+    ambulances[0] ??
+    null;
 
   const loginUser = useCallback(
     async (phone: string, password: string) => {

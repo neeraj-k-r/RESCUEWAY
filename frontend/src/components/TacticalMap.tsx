@@ -19,6 +19,7 @@ export interface TacticalMapProps {
   junctions?: TrafficJunction[];
   hospital?: HospitalFacility | null;
   hospitals?: HospitalFacility[];
+  myDriverId?: string | null;
   showCorridorBadge?: boolean;
   className?: string;
 }
@@ -126,6 +127,7 @@ const LiveLeafletDarkMap: React.FC<TacticalMapProps> = ({
   junctions = [],
   hospital,
   hospitals = [],
+  myDriverId = null,
   showCorridorBadge = false,
   className = 'w-full h-full',
 }) => {
@@ -263,8 +265,11 @@ const LiveLeafletDarkMap: React.FC<TacticalMapProps> = ({
         .addTo(group);
     }
 
-    // User location blue pulse + accuracy halo (always visible even when zoomed out)
-    if (userLocation) {
+    // User location blue pulse + accuracy halo (hidden when rendered via driver's own ambulance marker)
+    const hasSelfAmbulance = Boolean(
+      myDriverId && ambulances.some((a) => a.driverId === myDriverId)
+    );
+    if (userLocation && !hasSelfAmbulance) {
       L.circle([userLocation.lat, userLocation.lng], {
         radius: 60,
         color: '#3B82F6',
@@ -307,15 +312,29 @@ const LiveLeafletDarkMap: React.FC<TacticalMapProps> = ({
 
     // Ambulance units
     for (const amb of ambulances) {
-      boundsPoints.push([amb.location.lat, amb.location.lng]);
+      const isSelf = Boolean(myDriverId && amb.driverId === myDriverId);
+      const pos = isSelf && userLocation ? userLocation : amb.location;
+      boundsPoints.push([pos.lat, pos.lng]);
       const ambIcon = L.divIcon({
         className: '',
-        iconSize: [34, 24],
-        iconAnchor: [17, 12],
-        html: `<div style="padding:2px 6px;border-radius:6px;background:#F97316;border:1.5px solid #FFEDD5;color:#FFFFFF;font-weight:800;font-size:10px;white-space:nowrap;box-shadow:0 0 14px rgba(249,115,22,0.75);">+ ${amb.callsign}</div>`,
+        iconSize: [isSelf ? 90 : 60, 26],
+        iconAnchor: [isSelf ? 45 : 30, 13],
+        html: `<div style="padding:2px 8px;border-radius:8px;background:${
+          isSelf ? '#EA580C' : '#F97316'
+        };border:2px solid ${
+          isSelf ? '#FFFFFF' : '#FFEDD5'
+        };color:#FFFFFF;font-weight:800;font-size:10px;white-space:nowrap;box-shadow:0 0 18px rgba(249,115,22,0.85);">+ ${amb.callsign}${
+          isSelf ? ' (YOU)' : ''
+        }</div>`,
       });
-      L.marker([amb.location.lat, amb.location.lng], { icon: ambIcon })
-        .bindTooltip(`${amb.callsign} • ${amb.plateNumber}`, { direction: 'top' })
+      L.marker([pos.lat, pos.lng], {
+        icon: ambIcon,
+        zIndexOffset: isSelf ? 1000 : 500,
+      })
+        .bindTooltip(
+          `${amb.callsign}${isSelf ? ' (You)' : ''} • ${amb.plateNumber}`,
+          { direction: 'top' }
+        )
         .addTo(group);
     }
 
@@ -327,7 +346,7 @@ const LiveLeafletDarkMap: React.FC<TacticalMapProps> = ({
       lastRouteKeyRef.current = routeKey;
       map.fitBounds(L.latLngBounds(boundsPoints), { padding: [45, 45], maxZoom: 16 });
     }
-  }, [accidentLocation, ambulances, hospital, hospitals, junctions, routePolylines, userLocation]);
+  }, [accidentLocation, ambulances, hospital, hospitals, junctions, myDriverId, routePolylines, userLocation]);
 
   const handleZoomIn = () => mapRef.current?.zoomIn();
   const handleZoomOut = () => mapRef.current?.zoomOut();
