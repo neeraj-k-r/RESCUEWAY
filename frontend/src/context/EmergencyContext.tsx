@@ -213,6 +213,7 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             location: { lat: row.lat, lng: row.lng },
             status: row.status,
             etaSeconds: 180,
+            distanceKm: row.distance_km ?? undefined,
             reportedAt: new Date(row.created_at).toLocaleTimeString([], {
               hour: '2-digit',
               minute: '2-digit',
@@ -220,6 +221,11 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             patientSummary: `${row.severity} • ${row.incident_type} (${row.witness_count} report${row.witness_count > 1 ? 's' : ''})`,
             assignedAmbulanceId: row.ambulance_id ?? '',
             hospitalId: row.hospital_id ?? '',
+            hospitalName: row.hospital_name ?? undefined,
+            hospitalLocation:
+              row.hospital_lat !== null && row.hospital_lng !== null
+                ? { lat: row.hospital_lat, lng: row.hospital_lng }
+                : undefined,
             policeNotified: row.status !== 'REPORTED',
             hospitalNotified: row.status === 'PATIENT_PICKED',
             vehiclesAlerted: row.status !== 'REPORTED',
@@ -707,6 +713,8 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               ...prev,
               status: 'PATIENT_PICKED',
               hospitalId: res.hospital.id,
+              hospitalName: res.hospital.name,
+              hospitalLocation: { lat: res.hospital.lat, lng: res.hospital.lng },
               etaSeconds: res.route.etaSeconds,
               distanceKm: res.route.distanceKm,
               roadCondition: res.route.roadCondition,

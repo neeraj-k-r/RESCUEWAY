@@ -103,6 +103,8 @@ export interface Incident {
   patientSummary: string;
   assignedAmbulanceId: string;
   hospitalId: string;
+  hospitalName?: string;
+  hospitalLocation?: LatLng;
   policeNotified: boolean;
   hospitalNotified: boolean;
   vehiclesAlerted: boolean;

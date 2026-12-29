@@ -100,6 +100,7 @@ export const rescueApi = {
         hospital_name: string | null;
         hospital_lat: number | null;
         hospital_lng: number | null;
+        distance_km: number | null;
       }>;
     }>('/api/incidents/active', {}, token),
 

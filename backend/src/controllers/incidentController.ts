@@ -562,12 +562,20 @@ export async function pickupPatient(
       };
     }
 
+    const destCoords = hospital
+      ? { lat: hospital.lat, lng: hospital.lng }
+      : { lat: fallbackRealHospital!.lat, lng: fallbackRealHospital!.lng };
+    const destName = hospital ? hospital.name : fallbackRealHospital!.name;
+    const destId = hospital ? hospital.id : fallbackRealHospital!.id;
+
     await client.query(
       `UPDATE incidents
        SET status = 'PATIENT_PICKED',
-           hospital_id = $1
-       WHERE id = $2`,
-      [hospital ? hospital.id : null, incidentId]
+           hospital_id = $1,
+           selected_hospital_name = $2,
+           selected_hospital_location = ST_SetSRID(ST_MakePoint($4, $3), 4326)::geography
+       WHERE id = $5`,
+      [hospital ? hospital.id : null, destName, destCoords.lat, destCoords.lng, incidentId]
     );
 
     await client.query(
@@ -578,12 +586,6 @@ export async function pickupPatient(
     );
 
     await client.query('COMMIT');
-
-    const destCoords = hospital
-      ? { lat: hospital.lat, lng: hospital.lng }
-      : { lat: fallbackRealHospital!.lat, lng: fallbackRealHospital!.lng };
-    const destName = hospital ? hospital.name : fallbackRealHospital!.name;
-    const destId = hospital ? hospital.id : fallbackRealHospital!.id;
 
     // Compute fresh TRAFFIC_AWARE route from accident site to selected hospital
     const route = await computeTrafficAwareRoute(
@@ -809,6 +811,7 @@ export async function getActiveIncidents(
       hospital_name: string | null;
       hospital_lat: number | null;
       hospital_lng: number | null;
+      distance_km: number | null;
     }>(
       `SELECT
          i.id,
@@ -828,9 +831,14 @@ export async function getActiveIncidents(
          du.phone AS driver_phone,
          a.plate_number,
          a.ambulance_type,
-         h.name AS hospital_name,
-         ST_Y(h.location::geometry) AS hospital_lat,
-         ST_X(h.location::geometry) AS hospital_lng
+         COALESCE(h.name, i.selected_hospital_name) AS hospital_name,
+         COALESCE(ST_Y(h.location::geometry), ST_Y(i.selected_hospital_location::geometry)) AS hospital_lat,
+         COALESCE(ST_X(h.location::geometry), ST_X(i.selected_hospital_location::geometry)) AS hospital_lng,
+         CASE
+           WHEN i.route_corridor IS NOT NULL
+             THEN ROUND((ST_Length(i.route_corridor) / 1000.0)::numeric, 2)::double precision
+           ELSE NULL
+         END AS distance_km
        FROM incidents i
        LEFT JOIN ambulances a ON a.id = i.ambulance_id
        LEFT JOIN users du ON du.id = a.driver_id

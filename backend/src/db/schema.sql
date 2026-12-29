@@ -64,6 +64,8 @@ CREATE TABLE IF NOT EXISTS incidents (
   ),
   route_polyline TEXT,
   route_corridor GEOGRAPHY(LineString, 4326),
+  selected_hospital_name VARCHAR(180),
+  selected_hospital_location GEOGRAPHY(Point, 4326),
   witness_count INT NOT NULL DEFAULT 1 CHECK (witness_count >= 1),
   created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );

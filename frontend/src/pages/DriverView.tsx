@@ -118,12 +118,42 @@ export const DriverView: React.FC = () => {
     return Array.from(map.values());
   }, [hospitals, searchedHospitals]);
 
-  const chosenHospital: HospitalFacility | undefined =
-    allKnownHospitals.find((h) => h.id === incident?.hospitalId) ??
-    allKnownHospitals.find((h) => h.id === selectedHospitalId) ??
-    displayedHospitals[0] ??
-    hospital ??
-    undefined;
+  const chosenHospital: HospitalFacility | undefined = useMemo(() => {
+    if (incident?.status === 'PATIENT_PICKED' && incident.hospitalName) {
+      const matched = allKnownHospitals.find(
+        (h) => h.id === incident.hospitalId || h.name === incident.hospitalName
+      );
+      if (matched) return matched;
+      if (incident.hospitalLocation) {
+        return {
+          id: incident.hospitalId || 'selected-hospital',
+          name: incident.hospitalName,
+          location: incident.hospitalLocation,
+          icuBed: 'Emergency Unit',
+          bedStatus: 'AVAILABLE',
+          traumaTeam: 'Hospital ER',
+          teamStatus: 'ASSEMBLED',
+          standbyAtBay: true,
+        };
+      }
+    }
+    return (
+      allKnownHospitals.find((h) => h.id === incident?.hospitalId) ??
+      allKnownHospitals.find((h) => h.id === selectedHospitalId) ??
+      displayedHospitals[0] ??
+      hospital ??
+      undefined
+    );
+  }, [
+    allKnownHospitals,
+    displayedHospitals,
+    hospital,
+    incident?.hospitalId,
+    incident?.hospitalLocation,
+    incident?.hospitalName,
+    incident?.status,
+    selectedHospitalId,
+  ]);
 
   const attachedHospitalDistanceKm = chosenHospital
     ? haversineKm(userLocation, chosenHospital.location)
