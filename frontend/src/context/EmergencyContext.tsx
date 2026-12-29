@@ -159,7 +159,7 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const refreshLiveState = useCallback(async () => {
     try {
-      const nearby = await rescueApi.getNearby(userLocation.lat, userLocation.lng, 15);
+      const nearby = await rescueApi.getNearby(userLocation.lat, userLocation.lng, 25);
       setAmbulances(
         nearby.ambulances.map((a, idx) => {
           const isSelfDriver = user && user.role === 'DRIVER' && a.driver_id === user.id;

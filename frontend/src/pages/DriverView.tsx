@@ -1,14 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Building2,
   CheckCircle2,
+  Clock,
   Gauge,
   Navigation,
   Route,
+  Search,
 } from 'lucide-react';
 import { TacticalMap } from '../components/TacticalMap';
 import { useEmergency } from '../context/EmergencyContext';
+import { rescueApi } from '../services/api';
 import type { HospitalFacility, LatLng } from '../types/emergency';
 
 function haversineKm(a: LatLng, b: LatLng): number {
@@ -21,6 +24,11 @@ function haversineKm(a: LatLng, b: LatLng): number {
   const h =
     sinLat * sinLat + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * sinLng * sinLng;
   return Number((2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h))).toFixed(2));
+}
+
+function approxMinsFromKm(km: number): number {
+  // Approximate urban ambulance speed ~30 km/h (2 mins per km, minimum 2 mins)
+  return Math.max(2, Math.round(km * 2.1));
 }
 
 export const DriverView: React.FC = () => {
@@ -39,23 +47,89 @@ export const DriverView: React.FC = () => {
   } = useEmergency();
 
   const [selectedHospitalId, setSelectedHospitalId] = useState<string>('');
+  const [hospitalSearch, setHospitalSearch] = useState<string>('');
+  const [searchedHospitals, setSearchedHospitals] = useState<HospitalFacility[]>([]);
+  const [searching, setSearching] = useState<boolean>(false);
+
+  // Live TomTom search when typing in the hospital search bar
+  useEffect(() => {
+    const q = hospitalSearch.trim();
+    if (q.length < 2) {
+      setSearchedHospitals([]);
+      return;
+    }
+
+    const timer = window.setTimeout(async () => {
+      setSearching(true);
+      try {
+        const res = await rescueApi.searchHospitals(q, userLocation.lat, userLocation.lng);
+        setSearchedHospitals(
+          res.hospitals.map((h) => ({
+            id: h.id,
+            name: h.name,
+            address: h.address,
+            phone: h.phone,
+            distanceMeters: h.distance_meters !== undefined ? Number(h.distance_meters) : undefined,
+            isPartner: h.is_partner ?? false,
+            location: { lat: Number(h.lat), lng: Number(h.lng) },
+            icuBed: h.available_beds !== null ? `${h.available_beds} Beds` : 'Emergency Unit',
+            bedStatus: 'AVAILABLE',
+            traumaTeam: h.is_partner ? 'RescueWay Partner Team' : 'Hospital ER',
+            teamStatus: 'ASSEMBLED',
+            standbyAtBay: h.is_open,
+          }))
+        );
+      } catch {
+        // Keep local filtered results if search fails
+      } finally {
+        setSearching(false);
+      }
+    }, 350);
+
+    return () => window.clearTimeout(timer);
+  }, [hospitalSearch, userLocation.lat, userLocation.lng]);
+
+  const displayedHospitals = useMemo(() => {
+    const q = hospitalSearch.trim().toLowerCase();
+    if (!q) return hospitals;
+
+    const localMatches = hospitals.filter(
+      (h) =>
+        h.name.toLowerCase().includes(q) ||
+        (h.address ?? '').toLowerCase().includes(q)
+    );
+    const seen = new Set(localMatches.map((h) => h.name.toLowerCase()));
+    return [
+      ...localMatches,
+      ...searchedHospitals.filter((h) => !seen.has(h.name.toLowerCase())),
+    ];
+  }, [hospitalSearch, hospitals, searchedHospitals]);
 
   useEffect(() => {
-    if (!selectedHospitalId && hospitals.length > 0) {
-      setSelectedHospitalId(hospitals[0].id);
+    if (!selectedHospitalId && displayedHospitals.length > 0) {
+      setSelectedHospitalId(displayedHospitals[0].id);
     }
-  }, [hospitals, selectedHospitalId]);
+  }, [displayedHospitals, selectedHospitalId]);
+
+  const allKnownHospitals = useMemo(() => {
+    const map = new Map<string, HospitalFacility>();
+    for (const h of hospitals) map.set(h.id, h);
+    for (const h of searchedHospitals) map.set(h.id, h);
+    return Array.from(map.values());
+  }, [hospitals, searchedHospitals]);
 
   const chosenHospital: HospitalFacility | undefined =
-    hospitals.find((h) => h.id === incident?.hospitalId) ??
-    hospitals.find((h) => h.id === selectedHospitalId) ??
-    hospitals[0] ??
+    allKnownHospitals.find((h) => h.id === incident?.hospitalId) ??
+    allKnownHospitals.find((h) => h.id === selectedHospitalId) ??
+    displayedHospitals[0] ??
     hospital ??
     undefined;
 
   const attachedHospitalDistanceKm = chosenHospital
     ? haversineKm(userLocation, chosenHospital.location)
     : null;
+  const attachedApproxMins =
+    attachedHospitalDistanceKm !== null ? approxMinsFromKm(attachedHospitalDistanceKm) : null;
 
   const etaMins = incident ? Math.max(1, Math.ceil(incident.etaSeconds / 60)) : 0;
   const isTransporting = incident?.status === 'PATIENT_PICKED';
@@ -174,7 +248,7 @@ export const DriverView: React.FC = () => {
                   </div>
                   <span className="font-mono-hud font-bold text-blue-300 shrink-0">
                     {attachedHospitalDistanceKm !== null
-                      ? `${attachedHospitalDistanceKm} km`
+                      ? `${attachedHospitalDistanceKm} km • ~${attachedApproxMins} min`
                       : '—'}
                   </span>
                 </div>
@@ -194,19 +268,44 @@ export const DriverView: React.FC = () => {
 
             {incident.status === 'ACCEPTED' && (
               <div className="space-y-2.5">
-                {hospitals.length > 0 && (
-                  <div className="space-y-1.5">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
                       <Building2 className="w-3.5 h-3.5 text-blue-400" />
-                      Select Destination Hospital ({hospitals.length} nearby)
+                      Select Destination Hospital ({displayedHospitals.length})
                     </p>
-                    <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
-                      {hospitals.map((h) => {
+                    {searching && (
+                      <span className="text-[10px] text-blue-300 font-semibold animate-pulse">
+                        Searching...
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Hospital Search Bar */}
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={hospitalSearch}
+                      onChange={(e) => setHospitalSearch(e.target.value)}
+                      placeholder="Search hospital (e.g. TB Hospital, Trauma)..."
+                      className="w-full pl-8 pr-3 py-2 rounded-xl bg-[#0A0E17] border border-white/10 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                    {displayedHospitals.length === 0 ? (
+                      <div className="p-3 rounded-xl bg-[#161E2E] border border-white/[0.08] text-xs text-slate-400 text-center">
+                        No hospitals matched "{hospitalSearch}". Try another name.
+                      </div>
+                    ) : (
+                      displayedHospitals.map((h) => {
                         const isSelected = chosenHospital?.id === h.id;
-                        const km =
+                        const kmNum =
                           h.distanceMeters !== undefined
-                            ? `${(h.distanceMeters / 1000).toFixed(2)} km`
-                            : '—';
+                            ? Number((h.distanceMeters / 1000).toFixed(2))
+                            : haversineKm(userLocation, h.location);
+                        const mins = approxMinsFromKm(kmNum);
                         return (
                           <button
                             key={h.id}
@@ -235,15 +334,20 @@ export const DriverView: React.FC = () => {
                                 {h.address ?? 'Emergency Care'}
                               </p>
                             </div>
-                            <span className="font-mono-hud text-xs font-bold text-orange-300 shrink-0">
-                              {km}
-                            </span>
+                            <div className="text-right shrink-0">
+                              <p className="font-mono-hud text-xs font-bold text-orange-300">
+                                {kmNum} km
+                              </p>
+                              <p className="text-[10px] text-slate-400 flex items-center justify-end gap-1">
+                                <Clock className="w-2.5 h-2.5" /> ~{mins} min
+                              </p>
+                            </div>
                           </button>
                         );
-                      })}
-                    </div>
+                      })
+                    )}
                   </div>
-                )}
+                </div>
 
                 <button
                   onClick={() =>

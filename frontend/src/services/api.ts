@@ -229,7 +229,7 @@ export const rescueApi = {
       token
     ),
 
-  getNearby: (lat: number, lng: number, radiusKm = 10) =>
+  getNearby: (lat: number, lng: number, radiusKm = 25) =>
     apiRequest<{
       ambulances: Array<{
         id: string;
@@ -254,4 +254,22 @@ export const rescueApi = {
         lng: number;
       }>;
     }>(`/api/map/nearby?lat=${lat}&lng=${lng}&radiusKm=${radiusKm}`),
+
+  searchHospitals: (q: string, lat: number, lng: number) =>
+    apiRequest<{
+      hospitals: Array<{
+        id: string;
+        name: string;
+        address?: string;
+        phone?: string | null;
+        distance_meters?: number;
+        is_partner?: boolean;
+        available_beds: number | null;
+        is_open: boolean;
+        lat: number;
+        lng: number;
+      }>;
+    }>(
+      `/api/map/hospitals/search?q=${encodeURIComponent(q)}&lat=${lat}&lng=${lng}`
+    ),
 };
