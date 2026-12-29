@@ -103,7 +103,34 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return null;
     }
   });
-  const [activeRole, setActiveRole] = useState<UserRole>(() => user?.role ?? 'CITIZEN');
+  const [activeRole, setActiveRoleState] = useState<UserRole>(() => user?.role ?? 'CITIZEN');
+
+  const setActiveRole = useCallback(
+    (role: UserRole) => {
+      if (!user) return;
+      if (user.role === 'CITIZEN' && user.commuterMode && (role === 'CITIZEN' || role === 'COMMUTER')) {
+        setActiveRoleState(role);
+        return;
+      }
+      setActiveRoleState(user.role);
+    },
+    [user]
+  );
+
+  // Always enforce that activeRole matches the signed-in user's role
+  useEffect(() => {
+    if (!user) {
+      setActiveRoleState('CITIZEN');
+      return;
+    }
+    if (user.role === 'CITIZEN' && user.commuterMode) {
+      if (activeRole !== 'CITIZEN' && activeRole !== 'COMMUTER') {
+        setActiveRoleState('CITIZEN');
+      }
+    } else if (activeRole !== user.role) {
+      setActiveRoleState(user.role);
+    }
+  }, [activeRole, user]);
   const [citizenTab, setCitizenTab] = useState<CitizenNavTab>('report');
   const [userLocation, setUserLocation] = useState<LatLng>(MAP_DEFAULT_CENTER);
   const [isGpsLocked, setIsGpsLocked] = useState<boolean>(false);
@@ -141,7 +168,7 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(profile));
     setAuthToken(token);
     setUser(profile);
-    setActiveRole(profile.role);
+    setActiveRoleState(profile.role);
     setShowOnboarding(false);
   }, []);
 
