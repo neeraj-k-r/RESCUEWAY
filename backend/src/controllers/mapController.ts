@@ -1,11 +1,12 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
 import { pool } from '../config/db';
+import { findNearbyRealHospitals } from '../services/placesService';
 
 const nearbyQuerySchema = z.object({
   lat: z.coerce.number().min(-90).max(90),
   lng: z.coerce.number().min(-180).max(180),
-  radiusKm: z.coerce.number().positive().max(100).optional().default(5),
+  radiusKm: z.coerce.number().positive().max(100).optional().default(15),
 });
 
 export async function getNearbyEntities(req: Request, res: Response): Promise<void> {
@@ -22,7 +23,7 @@ export async function getNearbyEntities(req: Request, res: Response): Promise<vo
   const radiusMeters = radiusKm * 1000;
 
   try {
-    const [ambulancesResult, hospitalsResult] = await Promise.all([
+    const [ambulancesResult, dbHospitalsResult, realHospitals] = await Promise.all([
       pool.query(
         `SELECT
            a.id,
@@ -80,13 +81,29 @@ export async function getNearbyEntities(req: Request, res: Response): Promise<vo
          ORDER BY distance_meters ASC`,
         [lat, lng, radiusMeters]
       ),
+      findNearbyRealHospitals(lat, lng, radiusMeters, 12),
     ]);
+
+    const partnerHospitals = dbHospitalsResult.rows.map((h) => ({
+      ...h,
+      address: 'RescueWay Verified Trauma Partner',
+      phone: null,
+      is_partner: true,
+    }));
+
+    const partnerNames = new Set(
+      partnerHospitals.map((h) => String(h.name).toLowerCase().trim())
+    );
+    const mergedHospitals = [
+      ...partnerHospitals,
+      ...realHospitals.filter((rh) => !partnerNames.has(rh.name.toLowerCase().trim())),
+    ].sort((a, b) => Number(a.distance_meters) - Number(b.distance_meters));
 
     res.status(200).json({
       center: { lat, lng },
       radiusKm,
       ambulances: ambulancesResult.rows,
-      hospitals: hospitalsResult.rows,
+      hospitals: mergedHospitals,
     });
   } catch (err) {
     console.error('[getNearbyEntities] PostGIS query error:', err);

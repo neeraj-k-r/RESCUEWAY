@@ -125,15 +125,43 @@ export const rescueApi = {
     apiRequest<{
       incident: Record<string, unknown>;
       ambulance: Record<string, unknown>;
-      route: { coordinates: { lat: number; lng: number }[]; etaSeconds: number };
+      route: {
+        coordinates: { lat: number; lng: number }[];
+        etaSeconds: number;
+        distanceKm?: number;
+        roadCondition?: 'CLEAR' | 'MODERATE' | 'HEAVY';
+        roadConditionLabel?: string;
+      };
     }>(`/api/incidents/${incidentId}/accept`, { method: 'POST' }, token),
 
-  pickupPatient: (token: string, incidentId: string) =>
+  pickupPatient: (
+    token: string,
+    incidentId: string,
+    selectedHospital?: {
+      hospitalId?: string;
+      hospitalName?: string;
+      hospitalLat?: number;
+      hospitalLng?: number;
+    }
+  ) =>
     apiRequest<{
       incident: Record<string, unknown>;
-      hospital: Record<string, unknown>;
-      route: { coordinates: { lat: number; lng: number }[]; etaSeconds: number };
-    }>(`/api/incidents/${incidentId}/pickup`, { method: 'POST' }, token),
+      hospital: { id: string; name: string; lat: number; lng: number };
+      route: {
+        coordinates: { lat: number; lng: number }[];
+        etaSeconds: number;
+        distanceKm?: number;
+        roadCondition?: 'CLEAR' | 'MODERATE' | 'HEAVY';
+        roadConditionLabel?: string;
+      };
+    }>(
+      `/api/incidents/${incidentId}/pickup`,
+      {
+        method: 'POST',
+        body: selectedHospital ? JSON.stringify(selectedHospital) : undefined,
+      },
+      token
+    ),
 
   completeIncident: (token: string, incidentId: string) =>
     apiRequest<{ incident: Record<string, unknown> }>(
@@ -216,7 +244,11 @@ export const rescueApi = {
       hospitals: Array<{
         id: string;
         name: string;
-        available_beds: number;
+        address?: string;
+        phone?: string | null;
+        distance_meters?: number;
+        is_partner?: boolean;
+        available_beds: number | null;
         is_open: boolean;
         lat: number;
         lng: number;

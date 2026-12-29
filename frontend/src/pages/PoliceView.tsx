@@ -10,6 +10,7 @@ export const PoliceView: React.FC = () => {
     ambulances,
     junctions,
     hospital,
+    hospitals,
     clearJunction,
     notify,
   } = useEmergency();
@@ -48,6 +49,7 @@ export const PoliceView: React.FC = () => {
           ambulances={ambulances}
           junctions={junctions}
           hospital={hospital}
+          hospitals={hospitals}
           showCorridorBadge={junctions.length > 0}
         />
       </div>

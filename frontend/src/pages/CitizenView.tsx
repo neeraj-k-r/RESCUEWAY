@@ -46,6 +46,8 @@ export const CitizenView: React.FC = () => {
   const {
     user,
     userLocation,
+    isGpsLocked,
+    gpsAccuracyMeters,
     citizenTab,
     setCitizenTab,
     incident,
@@ -54,6 +56,7 @@ export const CitizenView: React.FC = () => {
     ambulances,
     activeAmbulance,
     hospital,
+    hospitals,
     trafficAlerts,
     reportAccident,
     notify,
@@ -84,6 +87,7 @@ export const CitizenView: React.FC = () => {
           accidentLocation={incident ? incident.location : null}
           ambulances={ambulances}
           hospital={hospital}
+          hospitals={hospitals}
         />
 
         <div className="absolute top-4 left-4 right-4 sm:right-auto sm:w-80">
@@ -93,7 +97,9 @@ export const CitizenView: React.FC = () => {
             </div>
             <div className="min-w-0">
               <p className="text-[10px] font-bold tracking-wider uppercase text-slate-400">
-                Your Live GPS
+                {isGpsLocked
+                  ? `Live GPS (±${gpsAccuracyMeters ?? 10}m)`
+                  : 'Default Map Center (Enable GPS)'}
               </p>
               <p className="text-xs font-mono-hud font-semibold text-slate-100 truncate">
                 {userLocation.lat.toFixed(5)}, {userLocation.lng.toFixed(5)}
@@ -218,6 +224,7 @@ export const CitizenView: React.FC = () => {
             userLocation={userLocation}
             ambulances={ambulances}
             hospital={hospital}
+            hospitals={hospitals}
           />
         </div>
 

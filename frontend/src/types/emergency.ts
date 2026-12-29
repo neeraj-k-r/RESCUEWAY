@@ -67,6 +67,10 @@ export interface HospitalFacility {
   id: string;
   name: string;
   location: LatLng;
+  address?: string;
+  phone?: string | null;
+  distanceMeters?: number;
+  isPartner?: boolean;
   icuBed: string;
   bedStatus: 'RESERVED' | 'AVAILABLE' | 'OCCUPIED';
   traumaTeam: string;
@@ -92,6 +96,9 @@ export interface Incident {
   location: LatLng;
   status: IncidentStatus;
   etaSeconds: number;
+  distanceKm?: number;
+  roadCondition?: 'CLEAR' | 'MODERATE' | 'HEAVY';
+  roadConditionLabel?: string;
   reportedAt: string;
   patientSummary: string;
   assignedAmbulanceId: string;

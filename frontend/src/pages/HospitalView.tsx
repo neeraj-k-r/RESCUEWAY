@@ -5,6 +5,8 @@ import {
   BedDouble,
   Building2,
   Clock,
+  MapPin,
+  Phone,
   Users,
 } from 'lucide-react';
 import { TacticalMap } from '../components/TacticalMap';
@@ -17,6 +19,7 @@ export const HospitalView: React.FC = () => {
     ambulances,
     activeAmbulance,
     hospital,
+    hospitals,
     toggleHospitalStandby,
     notify,
   } = useEmergency();
@@ -24,7 +27,7 @@ export const HospitalView: React.FC = () => {
   const etaMins = incident ? Math.max(1, Math.ceil(incident.etaSeconds / 60)) : 0;
 
   return (
-    <div className="h-full flex flex-col bg-[#0A0E17]">
+    <div className="h-full flex flex-col bg-[#0A0E17] overflow-y-auto">
       <div className="px-4 py-3 bg-[#111827] border-b border-white/[0.08]">
         <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-red-500/15 border border-red-500/40">
           <div className="flex items-center gap-2.5">
@@ -33,10 +36,10 @@ export const HospitalView: React.FC = () => {
               <p className="text-xs font-extrabold tracking-wide text-red-200 uppercase">
                 {incident
                   ? `INCOMING AMBULANCE • ${activeAmbulance?.plateNumber ?? incident.code}`
-                  : 'NO INCOMING AMBULANCES'}
+                  : `${hospitals.length} NEARBY HOSPITALS ACCESSIBLE`}
               </p>
               <p className="text-[11px] text-slate-300">
-                {hospital?.name ?? 'Register as Hospital Admin to manage bay'}
+                {hospital?.name ?? 'Scanning nearby hospitals around your GPS'}
               </p>
             </div>
           </div>
@@ -48,7 +51,7 @@ export const HospitalView: React.FC = () => {
         </div>
       </div>
 
-      <div className="relative flex-1 min-h-[220px]">
+      <div className="relative h-60 shrink-0">
         <TacticalMap
           center={hospital?.location ?? userLocation}
           routePolylines={
@@ -56,12 +59,14 @@ export const HospitalView: React.FC = () => {
               ? [{ path: incident.routeToHospital, color: '#3B82F6', glow: true }]
               : []
           }
+          userLocation={userLocation}
           ambulances={ambulances}
           hospital={hospital}
+          hospitals={hospitals}
         />
         <div className="absolute top-3 left-3 px-3 py-1.5 rounded-xl bg-[#111827]/90 border border-blue-500/35 text-xs font-semibold text-blue-300 flex items-center gap-1.5 backdrop-blur-md">
           <Building2 className="w-3.5 h-3.5" />
-          Trauma Bay Telemetry Live
+          Live Hospital Network ({hospitals.length})
         </div>
       </div>
 
@@ -82,7 +87,7 @@ export const HospitalView: React.FC = () => {
           </p>
         </div>
 
-        {hospital && (
+        {hospital && hospital.isPartner && (
           <>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div className="p-3 rounded-xl bg-[#161E2E] border border-white/[0.08] flex items-center gap-3">
@@ -143,6 +148,61 @@ export const HospitalView: React.FC = () => {
             </button>
           </>
         )}
+
+        {/* Real-World Nearby Hospitals Directory */}
+        <div className="space-y-2">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Nearby Hospitals (Live GPS Directory)
+          </p>
+          {hospitals.length === 0 ? (
+            <div className="p-3 rounded-xl bg-[#161E2E] border border-white/[0.08] text-xs text-slate-400">
+              No hospitals found within 15 km of current coordinates.
+            </div>
+          ) : (
+            <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+              {hospitals.map((h) => (
+                <div
+                  key={h.id}
+                  className="p-3 rounded-xl bg-[#161E2E] border border-white/[0.08] flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="text-xs font-bold text-slate-100 truncate">{h.name}</p>
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 ${
+                          h.isPartner
+                            ? 'bg-emerald-500/20 text-emerald-300'
+                            : 'bg-blue-500/20 text-blue-300'
+                        }`}
+                      >
+                        {h.isPartner ? 'PARTNER' : 'VERIFIED'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 truncate mt-0.5 flex items-center gap-1">
+                      <MapPin className="w-3 h-3 shrink-0" />
+                      {h.address ?? `${h.location.lat.toFixed(4)}, ${h.location.lng.toFixed(4)}`}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0 space-y-1">
+                    {h.distanceMeters !== undefined && (
+                      <p className="text-[11px] font-mono-hud font-bold text-blue-300">
+                        {(h.distanceMeters / 1000).toFixed(1)} km
+                      </p>
+                    )}
+                    {h.phone && (
+                      <a
+                        href={`tel:${h.phone}`}
+                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-400 hover:underline"
+                      >
+                        <Phone className="w-3 h-3" /> Call
+                      </a>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

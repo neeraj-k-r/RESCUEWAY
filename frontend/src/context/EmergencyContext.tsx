@@ -29,6 +29,8 @@ interface EmergencyContextValue {
   citizenTab: CitizenNavTab;
   setCitizenTab: (tab: CitizenNavTab) => void;
   userLocation: LatLng;
+  isGpsLocked: boolean;
+  gpsAccuracyMeters: number | null;
   incident: Incident | null;
   selectedTag: IncidentTag;
   setSelectedTag: (tag: IncidentTag) => void;
@@ -36,6 +38,7 @@ interface EmergencyContextValue {
   activeAmbulance: AmbulanceUnit | null;
   junctions: TrafficJunction[];
   hospital: HospitalFacility | null;
+  hospitals: HospitalFacility[];
   trafficAlerts: TrafficAlert[];
   commuterYieldAlert: CommuterYieldAlert | null;
   commuterDistanceMeters: number;
@@ -73,7 +76,7 @@ interface EmergencyContextValue {
   refreshLiveState: () => Promise<void>;
   reportAccident: (tag?: IncidentTag) => Promise<void>;
   acceptDispatch: (incidentId?: string) => Promise<void>;
-  markPatientPicked: () => Promise<void>;
+  markPatientPicked: (selectedHospital?: HospitalFacility) => Promise<void>;
   completeTrip: () => Promise<void>;
   clearJunction: (id: string) => Promise<void>;
   toggleHospitalStandby: () => Promise<void>;
@@ -102,11 +105,14 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [activeRole, setActiveRole] = useState<UserRole>(() => user?.role ?? 'CITIZEN');
   const [citizenTab, setCitizenTab] = useState<CitizenNavTab>('report');
   const [userLocation, setUserLocation] = useState<LatLng>(MAP_DEFAULT_CENTER);
+  const [isGpsLocked, setIsGpsLocked] = useState<boolean>(false);
+  const [gpsAccuracyMeters, setGpsAccuracyMeters] = useState<number | null>(null);
   const [selectedTag, setSelectedTag] = useState<IncidentTag>('Vehicle Crash');
   const [incident, setIncident] = useState<Incident | null>(null);
   const [ambulances, setAmbulances] = useState<AmbulanceUnit[]>([]);
   const [junctions, setJunctions] = useState<TrafficJunction[]>([]);
-  const [hospital, setHospital] = useState<HospitalFacility | null>(null);
+  const [hospitals, setHospitals] = useState<HospitalFacility[]>([]);
+  const hospital = hospitals[0] ?? null;
   const [trafficAlerts, setTrafficAlerts] = useState<TrafficAlert[]>([]);
   const [commuterYieldAlert, setCommuterYieldAlert] = useState<CommuterYieldAlert | null>(null);
   const [socketConnected, setSocketConnected] = useState<boolean>(false);
@@ -169,21 +175,26 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }))
       );
 
-      if (nearby.hospitals.length > 0) {
-        const h = nearby.hospitals[0];
-        setHospital({
+      setHospitals(
+        nearby.hospitals.map((h) => ({
           id: h.id,
           name: h.name,
+          address: h.address,
+          phone: h.phone,
+          distanceMeters: h.distance_meters !== undefined ? Number(h.distance_meters) : undefined,
+          isPartner: h.is_partner ?? false,
           location: { lat: Number(h.lat), lng: Number(h.lng) },
-          icuBed: `${h.available_beds} Beds Available`,
-          bedStatus: h.available_beds > 0 ? 'AVAILABLE' : 'OCCUPIED',
-          traumaTeam: 'Emergency Trauma Team',
+          icuBed:
+            h.available_beds !== null
+              ? `${h.available_beds} Beds Available`
+              : 'Emergency Care Unit',
+          bedStatus:
+            h.available_beds === null || h.available_beds > 0 ? 'AVAILABLE' : 'OCCUPIED',
+          traumaTeam: h.is_partner ? 'RescueWay Partner Team' : 'Hospital ER',
           teamStatus: h.is_open ? 'ASSEMBLED' : 'ON_CALL',
           standbyAtBay: h.is_open,
-        });
-      } else {
-        setHospital(null);
-      }
+        }))
+      );
 
       if (authToken) {
         const activeRes = await rescueApi.getActiveIncidents(authToken);
@@ -230,6 +241,8 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           lng: pos.coords.longitude,
         };
         setUserLocation(coords);
+        setIsGpsLocked(true);
+        setGpsAccuracyMeters(Math.round(pos.coords.accuracy));
         if (socketRef.current?.connected) {
           socketRef.current.emit('location:update', {
             lat: coords.lat,
@@ -643,6 +656,9 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               ...prev,
               status: 'ACCEPTED',
               etaSeconds: res.route.etaSeconds,
+              distanceKm: res.route.distanceKm,
+              roadCondition: res.route.roadCondition,
+              roadConditionLabel: res.route.roadConditionLabel,
               routeToAccident: res.route.coordinates,
             }
           : prev
@@ -652,21 +668,39 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [authToken, incident?.id, notify]
   );
 
-  const markPatientPicked = useCallback(async () => {
-    if (!authToken || !incident) return;
-    const res = await rescueApi.pickupPatient(authToken, incident.id);
-    setIncident((prev) =>
-      prev
-        ? {
-            ...prev,
-            status: 'PATIENT_PICKED',
-            etaSeconds: res.route.etaSeconds,
-            routeToHospital: res.route.coordinates,
-          }
-        : prev
-    );
-    notify('Patient Picked Up • Routing to Nearest Open Hospital');
-  }, [authToken, incident, notify]);
+  const markPatientPicked = useCallback(
+    async (selectedHospital?: HospitalFacility) => {
+      if (!authToken || !incident) return;
+      const res = await rescueApi.pickupPatient(
+        authToken,
+        incident.id,
+        selectedHospital
+          ? {
+              hospitalId: selectedHospital.id,
+              hospitalName: selectedHospital.name,
+              hospitalLat: selectedHospital.location.lat,
+              hospitalLng: selectedHospital.location.lng,
+            }
+          : undefined
+      );
+      setIncident((prev) =>
+        prev
+          ? {
+              ...prev,
+              status: 'PATIENT_PICKED',
+              hospitalId: res.hospital.id,
+              etaSeconds: res.route.etaSeconds,
+              distanceKm: res.route.distanceKm,
+              roadCondition: res.route.roadCondition,
+              roadConditionLabel: res.route.roadConditionLabel,
+              routeToHospital: res.route.coordinates,
+            }
+          : prev
+      );
+      notify(`Patient Picked Up • Routing to ${res.hospital.name}`);
+    },
+    [authToken, incident, notify]
+  );
 
   const completeTrip = useCallback(async () => {
     if (!authToken || !incident) return;
@@ -697,7 +731,9 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (!authToken || !hospital) return;
     const nextOpen = !hospital.standbyAtBay;
     await rescueApi.updateHospitalAvailability(authToken, hospital.id, { isOpen: nextOpen });
-    setHospital((prev) => (prev ? { ...prev, standbyAtBay: nextOpen } : prev));
+    setHospitals((prev) =>
+      prev.map((h) => (h.id === hospital.id ? { ...h, standbyAtBay: nextOpen } : h))
+    );
     notify(nextOpen ? 'Hospital Bay Open for Incoming Trauma' : 'Hospital Bay Paused');
   }, [authToken, hospital, notify]);
 
@@ -723,6 +759,8 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         citizenTab,
         setCitizenTab,
         userLocation,
+        isGpsLocked,
+        gpsAccuracyMeters,
         incident,
         selectedTag,
         setSelectedTag,
@@ -730,6 +768,7 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         activeAmbulance,
         junctions,
         hospital,
+        hospitals,
         trafficAlerts,
         commuterYieldAlert,
         commuterDistanceMeters: commuterYieldAlert?.distanceMeters ?? 0,

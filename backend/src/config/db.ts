@@ -1,11 +1,16 @@
 import { Pool } from 'pg';
 import { env } from './env';
 
+const isSupabaseDb =
+  env.DATABASE_URL.includes('supabase.co') ||
+  env.DATABASE_URL.includes('supabase.com');
+
 export const pool = new Pool({
   connectionString: env.DATABASE_URL,
   max: 20,
   idleTimeoutMillis: 30_000,
   connectionTimeoutMillis: 5_000,
+  ...(isSupabaseDb ? { ssl: { rejectUnauthorized: false } } : {}),
 });
 
 pool.on('error', (err) => {

@@ -10,6 +10,7 @@ import {
   getNotifiedDrivers,
 } from '../services/dispatchService';
 import { notifyPoliceCorridor } from '../services/corridorService';
+import { findNearbyRealHospitals } from '../services/placesService';
 import { computeTrafficAwareRoute } from '../services/routingService';
 import { getIoInstance } from '../sockets/ioRegistry';
 import { decodePolyline } from '../services/routingService';
@@ -385,6 +386,16 @@ interface NearestHospitalRow {
   distance_meters: number;
 }
 
+const pickupBodySchema = z
+  .object({
+    hospitalId: z.string().optional(),
+    hospitalName: z.string().optional(),
+    hospitalLat: z.number().min(-90).max(90).optional(),
+    hospitalLng: z.number().min(-180).max(180).optional(),
+  })
+  .optional()
+  .default({});
+
 export async function pickupPatient(
   req: AuthenticatedRequest,
   res: Response
@@ -401,6 +412,8 @@ export async function pickupPatient(
   }
   const incidentId = parsedId.data;
   const driverId = req.user.userId;
+  const bodyParsed = pickupBodySchema.safeParse(req.body ?? {});
+  const selectedHosp = bodyParsed.success ? bodyParsed.data : {};
 
   const client = await pool.connect();
 
@@ -458,39 +471,95 @@ export async function pickupPatient(
       return;
     }
 
-    // Find nearest open hospital with available_beds > 0 (prioritizing Trauma/ALS for CRITICAL)
-    const hospRes = await client.query<NearestHospitalRow>(
-      `SELECT
-         id,
-         admin_id,
-         name,
-         available_beds,
-         specialties,
-         ST_Y(location::geometry) AS lat,
-         ST_X(location::geometry) AS lng,
-         ST_Distance(
-           location,
-           ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography
-         ) AS distance_meters
-       FROM hospitals
-       WHERE is_open = TRUE
-         AND available_beds > 0
-       ORDER BY
-         CASE
-           WHEN $3 = 'CRITICAL' AND ('Trauma' = ANY(specialties) OR 'ALS' = ANY(specialties))
-           THEN 0
-           ELSE 1
-         END ASC,
-         distance_meters ASC
-       LIMIT 1`,
-      [incident.lat, incident.lng, incident.severity]
-    );
+    let hospital: NearestHospitalRow | undefined;
+    let fallbackRealHospital: {
+      id: string;
+      name: string;
+      lat: number;
+      lng: number;
+    } | null = null;
 
-    const hospital = hospRes.rows[0];
-    if (!hospital) {
-      await client.query('ROLLBACK');
-      res.status(404).json({ error: 'No open hospitals with available beds found' });
-      return;
+    const isUuid =
+      typeof selectedHosp.hospitalId === 'string' &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        selectedHosp.hospitalId
+      );
+
+    if (isUuid && selectedHosp.hospitalId) {
+      const chosenRes = await client.query<NearestHospitalRow>(
+        `SELECT
+           id, admin_id, name, available_beds, specialties,
+           ST_Y(location::geometry) AS lat,
+           ST_X(location::geometry) AS lng,
+           ST_Distance(location, ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography) AS distance_meters
+         FROM hospitals
+         WHERE id = $3`,
+        [incident.lat, incident.lng, selectedHosp.hospitalId]
+      );
+      hospital = chosenRes.rows[0];
+    } else if (
+      selectedHosp.hospitalLat !== undefined &&
+      selectedHosp.hospitalLng !== undefined &&
+      selectedHosp.hospitalName
+    ) {
+      fallbackRealHospital = {
+        id: selectedHosp.hospitalId ?? `custom-${Date.now()}`,
+        name: selectedHosp.hospitalName,
+        lat: selectedHosp.hospitalLat,
+        lng: selectedHosp.hospitalLng,
+      };
+    }
+
+    if (!hospital && !fallbackRealHospital) {
+      // Find nearest open hospital with available_beds > 0 (prioritizing Trauma/ALS for CRITICAL)
+      const hospRes = await client.query<NearestHospitalRow>(
+        `SELECT
+           id,
+           admin_id,
+           name,
+           available_beds,
+           specialties,
+           ST_Y(location::geometry) AS lat,
+           ST_X(location::geometry) AS lng,
+           ST_Distance(
+             location,
+             ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography
+           ) AS distance_meters
+         FROM hospitals
+         WHERE is_open = TRUE
+           AND available_beds > 0
+         ORDER BY
+           CASE
+             WHEN $3 = 'CRITICAL' AND ('Trauma' = ANY(specialties) OR 'ALS' = ANY(specialties))
+             THEN 0
+             ELSE 1
+           END ASC,
+           distance_meters ASC
+         LIMIT 1`,
+        [incident.lat, incident.lng, incident.severity]
+      );
+      hospital = hospRes.rows[0];
+    }
+
+    if (!hospital && !fallbackRealHospital) {
+      const realHospitals = await findNearbyRealHospitals(
+        incident.lat,
+        incident.lng,
+        25_000,
+        5
+      );
+      if (realHospitals.length === 0) {
+        await client.query('ROLLBACK');
+        res.status(404).json({ error: 'No open hospitals found nearby' });
+        return;
+      }
+      const nearestReal = realHospitals[0];
+      fallbackRealHospital = {
+        id: nearestReal.id,
+        name: nearestReal.name,
+        lat: nearestReal.lat,
+        lng: nearestReal.lng,
+      };
     }
 
     await client.query(
@@ -498,7 +567,7 @@ export async function pickupPatient(
        SET status = 'PATIENT_PICKED',
            hospital_id = $1
        WHERE id = $2`,
-      [hospital.id, incidentId]
+      [hospital ? hospital.id : null, incidentId]
     );
 
     await client.query(
@@ -510,10 +579,16 @@ export async function pickupPatient(
 
     await client.query('COMMIT');
 
+    const destCoords = hospital
+      ? { lat: hospital.lat, lng: hospital.lng }
+      : { lat: fallbackRealHospital!.lat, lng: fallbackRealHospital!.lng };
+    const destName = hospital ? hospital.name : fallbackRealHospital!.name;
+    const destId = hospital ? hospital.id : fallbackRealHospital!.id;
+
     // Compute fresh TRAFFIC_AWARE route from accident site to selected hospital
     const route = await computeTrafficAwareRoute(
       { lat: incident.lat, lng: incident.lng },
-      { lat: hospital.lat, lng: hospital.lng }
+      destCoords
     );
 
     if (route.coordinates.length >= 2) {
@@ -546,24 +621,26 @@ export async function pickupPatient(
 
     const io = getIoInstance();
     if (io) {
-      io.to(`user:${hospital.admin_id}`).emit('hospital:incoming_patient', {
-        incidentId,
-        incidentCode: incident.incident_code,
-        severity: incident.severity,
-        incidentType: incident.incident_type,
-        ambulancePlateNumber: incident.plate_number,
-        etaSeconds: route.etaSeconds,
-        distanceMeters: route.distanceMeters,
-        route,
-      });
+      if (hospital) {
+        io.to(`user:${hospital.admin_id}`).emit('hospital:incoming_patient', {
+          incidentId,
+          incidentCode: incident.incident_code,
+          severity: incident.severity,
+          incidentType: incident.incident_type,
+          ambulancePlateNumber: incident.plate_number,
+          etaSeconds: route.etaSeconds,
+          distanceMeters: route.distanceMeters,
+          route,
+        });
+      }
 
       io.to(`user:${incident.reporter_id}`).emit('incident:status_updated', {
         incidentId,
         incidentCode: incident.incident_code,
         status: 'PATIENT_PICKED',
         hospital: {
-          id: hospital.id,
-          name: hospital.name,
+          id: destId,
+          name: destName,
         },
         route,
       });
@@ -574,16 +651,16 @@ export async function pickupPatient(
         id: incidentId,
         incidentCode: incident.incident_code,
         status: 'PATIENT_PICKED',
-        hospitalId: hospital.id,
+        hospitalId: hospital ? hospital.id : null,
         routePolyline: route.encodedPolyline,
       },
       hospital: {
-        id: hospital.id,
-        name: hospital.name,
-        availableBeds: hospital.available_beds,
-        specialties: hospital.specialties,
-        lat: hospital.lat,
-        lng: hospital.lng,
+        id: destId,
+        name: destName,
+        availableBeds: hospital?.available_beds ?? null,
+        specialties: hospital?.specialties ?? ['Emergency'],
+        lat: destCoords.lat,
+        lng: destCoords.lng,
       },
       route,
     });

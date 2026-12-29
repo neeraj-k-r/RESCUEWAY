@@ -1,5 +1,6 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { GoogleMap, Marker, Polyline, useJsApiLoader } from '@react-google-maps/api';
+import L from 'leaflet';
 import { DARK_TACTICAL_MAP_STYLE, MAP_DEFAULT_CENTER } from '../constants/mapStyles';
 import type { AmbulanceUnit, HospitalFacility, LatLng, TrafficJunction } from '../types/emergency';
 
@@ -17,51 +18,13 @@ export interface TacticalMapProps {
   ambulances?: AmbulanceUnit[];
   junctions?: TrafficJunction[];
   hospital?: HospitalFacility | null;
+  hospitals?: HospitalFacility[];
   showCorridorBadge?: boolean;
   className?: string;
 }
 
 const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
-
-interface Bounds {
-  minLat: number;
-  maxLat: number;
-  minLng: number;
-  maxLng: number;
-}
-
-function computeBounds(points: LatLng[], fallbackCenter: LatLng): Bounds {
-  const valid = points.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
-  if (valid.length === 0) {
-    return {
-      minLat: fallbackCenter.lat - 0.012,
-      maxLat: fallbackCenter.lat + 0.012,
-      minLng: fallbackCenter.lng - 0.016,
-      maxLng: fallbackCenter.lng + 0.016,
-    };
-  }
-
-  let minLat = Math.min(...valid.map((p) => p.lat));
-  let maxLat = Math.max(...valid.map((p) => p.lat));
-  let minLng = Math.min(...valid.map((p) => p.lng));
-  let maxLng = Math.max(...valid.map((p) => p.lng));
-
-  const padLat = Math.max(0.012, (maxLat - minLat) * 0.35);
-  const padLng = Math.max(0.016, (maxLng - minLng) * 0.35);
-
-  return {
-    minLat: minLat - padLat,
-    maxLat: maxLat + padLat,
-    minLng: minLng - padLng,
-    maxLng: maxLng + padLng,
-  };
-}
-
-function projectWithBounds(point: LatLng, b: Bounds): { x: number; y: number } {
-  const x = ((point.lng - b.minLng) / Math.max(0.0001, b.maxLng - b.minLng)) * 1000;
-  const y = (1 - (point.lat - b.minLat) / Math.max(0.0001, b.maxLat - b.minLat)) * 600;
-  return { x, y };
-}
+const TOMTOM_API_KEY = import.meta.env.VITE_TOMTOM_API_KEY as string | undefined;
 
 const GoogleMapLayer: React.FC<TacticalMapProps & { apiKey: string }> = ({
   apiKey,
@@ -95,7 +58,9 @@ const GoogleMapLayer: React.FC<TacticalMapProps & { apiKey: string }> = ({
 
   if (loadError || !isLoaded) {
     return (
-      <FallbackTacticalSvgMap
+      <LiveLeafletDarkMap
+        center={center}
+        zoom={zoom}
         routePolylines={routePolylines}
         accidentLocation={accidentLocation}
         userLocation={userLocation}
@@ -143,11 +108,7 @@ const GoogleMapLayer: React.FC<TacticalMapProps & { apiKey: string }> = ({
           />
         ))}
         {junctions.map((j) => (
-          <Marker
-            key={j.id}
-            position={j.location}
-            title={`${j.name}: ${j.status}`}
-          />
+          <Marker key={j.id} position={j.location} title={`${j.name}: ${j.status}`} />
         ))}
         {hospital && <Marker position={hospital.location} title={hospital.name} />}
       </GoogleMap>
@@ -155,299 +116,269 @@ const GoogleMapLayer: React.FC<TacticalMapProps & { apiKey: string }> = ({
   );
 };
 
-const FallbackTacticalSvgMap: React.FC<TacticalMapProps> = ({
+const LiveLeafletDarkMap: React.FC<TacticalMapProps> = ({
   center = MAP_DEFAULT_CENTER,
+  zoom = 14,
   routePolylines = [],
   accidentLocation,
   userLocation,
   ambulances = [],
   junctions = [],
   hospital,
+  hospitals = [],
   showCorridorBadge = false,
   className = 'w-full h-full',
 }) => {
-  const bounds = useMemo(() => {
-    const pts: LatLng[] = [
-      center,
-      ...(userLocation ? [userLocation] : []),
-      ...(accidentLocation ? [accidentLocation] : []),
-      ...(hospital ? [hospital.location] : []),
-      ...ambulances.map((a) => a.location),
-      ...junctions.map((j) => j.location),
-      ...routePolylines.flatMap((p) => p.path),
-    ];
-    return computeBounds(pts, center);
-  }, [accidentLocation, ambulances, center, hospital, junctions, routePolylines, userLocation]);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const layerGroupRef = useRef<L.LayerGroup | null>(null);
+  const hasCenteredInitialRef = useRef<boolean>(false);
+  const lastRouteKeyRef = useRef<string>('');
 
-  const projectToSvg = (pt: LatLng) => projectWithBounds(pt, bounds);
+  // Initialize Leaflet map once
+  useEffect(() => {
+    if (!containerRef.current || mapRef.current) return;
+
+    const map = L.map(containerRef.current, {
+      center: [center.lat, center.lng],
+      zoom,
+      zoomControl: false,
+      attributionControl: false,
+    });
+
+    if (TOMTOM_API_KEY && TOMTOM_API_KEY.trim().length > 0) {
+      const key = encodeURIComponent(TOMTOM_API_KEY.trim());
+      // TomTom Night base map (roads, buildings, hospitals)
+      L.tileLayer(`https://{s}.api.tomtom.com/map/1/tile/basic/night/{z}/{x}/{y}.png?key=${key}`, {
+        subdomains: 'abcd',
+        maxZoom: 20,
+      }).addTo(map);
+
+      // TomTom Live Traffic Flow overlay (green/amber/red congestion)
+      L.tileLayer(
+        `https://{s}.api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=${key}`,
+        {
+          subdomains: 'abcd',
+          maxZoom: 20,
+          opacity: 0.85,
+        }
+      ).addTo(map);
+    } else {
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        subdomains: 'abcd',
+        maxZoom: 19,
+      }).addTo(map);
+    }
+
+    const group = L.layerGroup().addTo(map);
+    mapRef.current = map;
+    layerGroupRef.current = group;
+
+    return () => {
+      map.remove();
+      mapRef.current = null;
+      layerGroupRef.current = null;
+    };
+  }, []);
+
+  // Center once when real GPS or initial center changes from default, without overriding manual zoom/pan
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (!hasCenteredInitialRef.current && (center.lat !== MAP_DEFAULT_CENTER.lat || center.lng !== MAP_DEFAULT_CENTER.lng)) {
+      hasCenteredInitialRef.current = true;
+      map.setView([center.lat, center.lng], 15, { animate: true });
+    }
+  }, [center.lat, center.lng]);
+
+  // Render polylines & markers on layerGroup
+  useEffect(() => {
+    const map = mapRef.current;
+    const group = layerGroupRef.current;
+    if (!map || !group) return;
+
+    group.clearLayers();
+    const boundsPoints: L.LatLngExpression[] = [];
+
+    // Route polylines with tactical glow
+    for (const poly of routePolylines) {
+      if (poly.path.length < 2) continue;
+      const latlngs: L.LatLngExpression[] = poly.path.map((p) => [p.lat, p.lng]);
+      boundsPoints.push(...latlngs);
+
+      if (poly.glow) {
+        L.polyline(latlngs, {
+          color: poly.color,
+          weight: 11,
+          opacity: 0.25,
+          lineCap: 'round',
+          lineJoin: 'round',
+        }).addTo(group);
+      }
+
+      L.polyline(latlngs, {
+        color: poly.color,
+        weight: 4.5,
+        opacity: 0.95,
+        dashArray: poly.dashed ? '10 8' : undefined,
+        lineCap: 'round',
+        lineJoin: 'round',
+      }).addTo(group);
+    }
+
+    // Hospital markers (both partner and real-world hospitals)
+    const allHospitals = hospitals.length > 0 ? hospitals : hospital ? [hospital] : [];
+    for (const h of allHospitals) {
+      boundsPoints.push([h.location.lat, h.location.lng]);
+      const distLabel =
+        h.distanceMeters !== undefined
+          ? ` • ${(h.distanceMeters / 1000).toFixed(1)} km`
+          : '';
+      const hospIcon = L.divIcon({
+        className: '',
+        iconSize: [28, 28],
+        iconAnchor: [14, 14],
+        html: `<div style="width:28px;height:28px;border-radius:8px;background:#0F172A;border:2px solid ${
+          h.isPartner ? '#10B981' : '#3B82F6'
+        };color:${h.isPartner ? '#34D399' : '#60A5FA'};font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 16px rgba(59,130,246,0.5);">H</div>`,
+      });
+      L.marker([h.location.lat, h.location.lng], { icon: hospIcon })
+        .bindTooltip(`${h.name}${distLabel}`, { direction: 'top' })
+        .addTo(group);
+    }
+
+    // Traffic Junction markers
+    for (const j of junctions) {
+      boundsPoints.push([j.location.lat, j.location.lng]);
+      const color =
+        j.status === 'CLEARED' ? '#10B981' : j.status === 'CLEARING' ? '#F97316' : '#EF4444';
+      const jIcon = L.divIcon({
+        className: '',
+        iconSize: [18, 18],
+        iconAnchor: [9, 9],
+        html: `<div style="width:16px;height:16px;border-radius:9999px;background:${color};border:2px solid #0A0E17;box-shadow:0 0 12px ${color};"></div>`,
+      });
+      L.marker([j.location.lat, j.location.lng], { icon: jIcon })
+        .bindTooltip(`${j.name} (${j.status})`, { direction: 'top' })
+        .addTo(group);
+    }
+
+    // User location blue pulse + accuracy halo (always visible even when zoomed out)
+    if (userLocation) {
+      L.circle([userLocation.lat, userLocation.lng], {
+        radius: 60,
+        color: '#3B82F6',
+        weight: 1,
+        opacity: 0.4,
+        fillColor: '#3B82F6',
+        fillOpacity: 0.12,
+      }).addTo(group);
+
+      const userIcon = L.divIcon({
+        className: '',
+        iconSize: [44, 44],
+        iconAnchor: [22, 22],
+        html: `<div style="position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center;">
+          <div style="position:absolute;width:36px;height:36px;border-radius:9999px;background:rgba(59,130,246,0.28);border:1.5px solid rgba(96,165,250,0.7);"></div>
+          <div style="width:16px;height:16px;border-radius:9999px;background:#3B82F6;border:2.5px solid #FFFFFF;box-shadow:0 0 18px rgba(59,130,246,0.95);"></div>
+          <div style="position:absolute;top:-14px;padding:1px 6px;border-radius:9999px;background:#0F172A;border:1px solid #3B82F6;color:#93C5FD;font-size:9px;font-weight:800;letter-spacing:0.04em;white-space:nowrap;">YOU</div>
+        </div>`,
+      });
+      L.marker([userLocation.lat, userLocation.lng], { icon: userIcon, zIndexOffset: 1000 })
+        .bindTooltip(`Your Location (${userLocation.lat.toFixed(5)}, ${userLocation.lng.toFixed(5)})`, {
+          direction: 'top',
+        })
+        .addTo(group);
+    }
+
+    // Accident beacon
+    if (accidentLocation) {
+      boundsPoints.push([accidentLocation.lat, accidentLocation.lng]);
+      const accIcon = L.divIcon({
+        className: '',
+        iconSize: [28, 28],
+        iconAnchor: [14, 14],
+        html: `<div style="width:26px;height:26px;border-radius:9999px;background:#EF4444;border:2.5px solid #FEE2E2;color:#FFFFFF;font-weight:900;font-size:13px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 22px rgba(239,68,68,0.9);">!</div>`,
+      });
+      L.marker([accidentLocation.lat, accidentLocation.lng], { icon: accIcon })
+        .bindTooltip('Accident Site', { direction: 'top' })
+        .addTo(group);
+    }
+
+    // Ambulance units
+    for (const amb of ambulances) {
+      boundsPoints.push([amb.location.lat, amb.location.lng]);
+      const ambIcon = L.divIcon({
+        className: '',
+        iconSize: [34, 24],
+        iconAnchor: [17, 12],
+        html: `<div style="padding:2px 6px;border-radius:6px;background:#F97316;border:1.5px solid #FFEDD5;color:#FFFFFF;font-weight:800;font-size:10px;white-space:nowrap;box-shadow:0 0 14px rgba(249,115,22,0.75);">+ ${amb.callsign}</div>`,
+      });
+      L.marker([amb.location.lat, amb.location.lng], { icon: ambIcon })
+        .bindTooltip(`${amb.callsign} • ${amb.plateNumber}`, { direction: 'top' })
+        .addTo(group);
+    }
+
+    // Only auto-fit bounds when a new route polyline appears, so user zoom-out is never overridden
+    const routeKey = routePolylines
+      .map((p) => `${p.path.length}:${p.path[0]?.lat ?? ''}:${p.path[p.path.length - 1]?.lat ?? ''}`)
+      .join('|');
+    if (routeKey && routeKey !== lastRouteKeyRef.current && boundsPoints.length >= 2) {
+      lastRouteKeyRef.current = routeKey;
+      map.fitBounds(L.latLngBounds(boundsPoints), { padding: [45, 45], maxZoom: 16 });
+    }
+  }, [accidentLocation, ambulances, hospital, hospitals, junctions, routePolylines, userLocation]);
+
+  const handleZoomIn = () => mapRef.current?.zoomIn();
+  const handleZoomOut = () => mapRef.current?.zoomOut();
+  const handleRecenter = () => {
+    const target = userLocation ?? center;
+    mapRef.current?.setView([target.lat, target.lng], 15, { animate: true });
+  };
 
   return (
-    <div className={`relative overflow-hidden bg-[#0D131F] select-none ${className}`}>
-      <svg
-        viewBox="0 0 1000 600"
-        preserveAspectRatio="xMidYMid slice"
-        className="w-full h-full"
-      >
-        <defs>
-          <filter id="glow-orange" x="-30%" y="-30%" width="160%" height="160%">
-            <feGaussianBlur stdDeviation="5" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-          <filter id="glow-green" x="-30%" y="-30%" width="160%" height="160%">
-            <feGaussianBlur stdDeviation="6" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-          <radialGradient id="red-radar" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#EF4444" stopOpacity="0.45" />
-            <stop offset="100%" stopColor="#EF4444" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id="blue-radar" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#3B82F6" stopOpacity="0.4" />
-            <stop offset="100%" stopColor="#3B82F6" stopOpacity="0" />
-          </radialGradient>
-        </defs>
+    <div className={`relative overflow-hidden bg-[#0A0E17] ${className}`}>
+      <div ref={containerRef} className="w-full h-full z-0" />
 
-        {/* Dark obsidian city blocks & water channel */}
-        <rect width="1000" height="600" fill="#0D131F" />
-        <path
-          d="M0,490 Q240,455 430,520 T1000,480 L1000,600 L0,600 Z"
-          fill="#060A12"
-          opacity="0.9"
-        />
+      {/* Zoom & Re-center Controls */}
+      <div className="absolute top-3 right-3 z-[400] flex flex-col gap-1.5">
+        <button
+          type="button"
+          onClick={handleZoomIn}
+          className="w-8 h-8 rounded-lg bg-[#111827]/90 border border-white/15 text-slate-200 hover:text-white font-bold text-sm flex items-center justify-center shadow-lg cursor-pointer backdrop-blur-md"
+          title="Zoom in"
+        >
+          +
+        </button>
+        <button
+          type="button"
+          onClick={handleZoomOut}
+          className="w-8 h-8 rounded-lg bg-[#111827]/90 border border-white/15 text-slate-200 hover:text-white font-bold text-sm flex items-center justify-center shadow-lg cursor-pointer backdrop-blur-md"
+          title="Zoom out"
+        >
+          −
+        </button>
+        <button
+          type="button"
+          onClick={handleRecenter}
+          className="w-8 h-8 rounded-lg bg-blue-600/90 border border-blue-400/50 text-white hover:bg-blue-500 font-bold text-xs flex items-center justify-center shadow-lg cursor-pointer backdrop-blur-md"
+          title="Re-center on my location"
+        >
+          ◎
+        </button>
+      </div>
 
-        {/* Subtle tactical city grid */}
-        <g stroke="#1E293B" strokeWidth="1.2" opacity="0.65">
-          {Array.from({ length: 14 }).map((_, idx) => (
-            <line key={`v-${idx}`} x1={idx * 80} y1="0" x2={idx * 80 - 40} y2="600" />
-          ))}
-          {Array.from({ length: 10 }).map((_, idx) => (
-            <line key={`h-${idx}`} x1="0" y1={idx * 65} x2="1000" y2={idx * 65 + 20} />
-          ))}
-        </g>
-
-        {/* Major arterial highways */}
-        <g stroke="#263549" strokeWidth="8" strokeLinecap="round" fill="none" opacity="0.85">
-          <path d="M 80 510 L 310 390 L 490 295 L 720 185 L 930 95" />
-          <path d="M 140 120 L 390 220 L 490 295 L 680 430 L 890 520" />
-          <path d="M 280 40 L 310 390 L 290 560" />
-          <path d="M 650 30 L 720 185 L 760 440" />
-        </g>
-
-        {/* Muted road labels */}
-        <g fill="#475569" fontSize="11" fontFamily="Inter, sans-serif" fontWeight="600">
-          <text x="385" y="275" transform="rotate(-26 385 275)">
-            4TH CROSS RD
-          </text>
-          <text x="580" y="195" transform="rotate(-24 580 195)">
-            MG BYPASS CORRIDOR
-          </text>
-          <text x="175" y="155" transform="rotate(21 175 155)">
-            SECTOR 14 LINK
-          </text>
-          <text x="745" y="340" transform="rotate(75 745 340)">
-            TRAUMA AVE
-          </text>
-        </g>
-
-        {/* Route Polylines */}
-        {routePolylines.map((poly, idx) => {
-          const pointsStr = poly.path
-            .map((pt) => {
-              const { x, y } = projectToSvg(pt);
-              return `${x.toFixed(1)},${y.toFixed(1)}`;
-            })
-            .join(' ');
-          return (
-            <g key={idx}>
-              {poly.glow && (
-                <polyline
-                  points={pointsStr}
-                  fill="none"
-                  stroke={poly.color}
-                  strokeWidth="12"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  opacity="0.28"
-                  filter={poly.color === '#10B981' ? 'url(#glow-green)' : 'url(#glow-orange)'}
-                />
-              )}
-              <polyline
-                points={pointsStr}
-                fill="none"
-                stroke={poly.color}
-                strokeWidth="4.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeDasharray={poly.dashed ? '10 8' : undefined}
-              />
-            </g>
-          );
-        })}
-
-        {/* Hospital Marker */}
-        {hospital && (() => {
-          const { x, y } = projectToSvg(hospital.location);
-          return (
-            <g transform={`translate(${x}, ${y})`}>
-              <circle r="24" fill="url(#blue-radar)" />
-              <rect
-                x="-13"
-                y="-13"
-                width="26"
-                height="26"
-                rx="7"
-                fill="#0F172A"
-                stroke="#3B82F6"
-                strokeWidth="2"
-              />
-              <text
-                x="0"
-                y="5"
-                textAnchor="middle"
-                fill="#60A5FA"
-                fontSize="14"
-                fontWeight="800"
-              >
-                H
-              </text>
-              <text
-                x="0"
-                y="28"
-                textAnchor="middle"
-                fill="#93C5FD"
-                fontSize="10"
-                fontWeight="700"
-              >
-                TRAUMA CTR
-              </text>
-            </g>
-          );
-        })()}
-
-        {/* Traffic Junction Markers */}
-        {junctions.map((j) => {
-          const { x, y } = projectToSvg(j.location);
-          const color =
-            j.status === 'CLEARED'
-              ? '#10B981'
-              : j.status === 'CLEARING'
-                ? '#F97316'
-                : '#EF4444';
-          return (
-            <g key={j.id} transform={`translate(${x}, ${y})`}>
-              <circle r="14" fill={color} opacity="0.22" />
-              <circle r="6" fill={color} stroke="#0A0E17" strokeWidth="2" />
-              <rect
-                x="-34"
-                y="-28"
-                width="68"
-                height="16"
-                rx="4"
-                fill="#111827"
-                stroke={color}
-                strokeWidth="1"
-              />
-              <text
-                x="0"
-                y="-17"
-                textAnchor="middle"
-                fill="#F8FAFC"
-                fontSize="9"
-                fontWeight="700"
-              >
-                {j.name}
-              </text>
-            </g>
-          );
-        })}
-
-        {/* User Location Blue Pulse */}
-        {userLocation && (() => {
-          const { x, y } = projectToSvg(userLocation);
-          return (
-            <g transform={`translate(${x}, ${y})`}>
-              <circle r="28" fill="url(#blue-radar)" />
-              <circle r="8" fill="#3B82F6" stroke="#FFFFFF" strokeWidth="2.5" />
-            </g>
-          );
-        })()}
-
-        {/* Accident Site Red Beacon */}
-        {accidentLocation && (() => {
-          const { x, y } = projectToSvg(accidentLocation);
-          return (
-            <g transform={`translate(${x}, ${y})`}>
-              <circle r="38" fill="url(#red-radar)">
-                <animate attributeName="r" values="24;42;24" dur="2s" repeatCount="indefinite" />
-                <animate
-                  attributeName="opacity"
-                  values="0.8;0.2;0.8"
-                  dur="2s"
-                  repeatCount="indefinite"
-                />
-              </circle>
-              <circle r="11" fill="#EF4444" stroke="#FEE2E2" strokeWidth="2.5" />
-              <text x="0" y="4" textAnchor="middle" fill="#FFFFFF" fontSize="11" fontWeight="900">
-                !
-              </text>
-            </g>
-          );
-        })()}
-
-        {/* Ambulance Units */}
-        {ambulances.map((amb) => {
-          const { x, y } = projectToSvg(amb.location);
-          const isPrimary = amb.id === 'amb-08';
-          return (
-            <g key={amb.id} transform={`translate(${x}, ${y})`}>
-              {isPrimary && (
-                <circle r="22" fill="#F97316" opacity="0.24">
-                  <animate attributeName="r" values="16;26;16" dur="1.4s" repeatCount="indefinite" />
-                </circle>
-              )}
-              <rect
-                x="-14"
-                y="-10"
-                width="28"
-                height="20"
-                rx="6"
-                fill={isPrimary ? '#F97316' : '#1E293B'}
-                stroke={isPrimary ? '#FFEDD5' : '#475569'}
-                strokeWidth="1.5"
-              />
-              <text
-                x="0"
-                y="3.5"
-                textAnchor="middle"
-                fill="#FFFFFF"
-                fontSize="9"
-                fontWeight="800"
-              >
-                +
-              </text>
-              <text
-                x="0"
-                y="22"
-                textAnchor="middle"
-                fill={isPrimary ? '#FDBA74' : '#94A3B8'}
-                fontSize="9"
-                fontWeight="700"
-              >
-                {amb.callsign}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
+      {TOMTOM_API_KEY && TOMTOM_API_KEY.trim().length > 0 && (
+        <div className="absolute bottom-3 left-3 z-[400] pointer-events-none">
+          <div className="px-2.5 py-1 rounded-full bg-[#111827]/90 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold tracking-wider uppercase backdrop-blur-md flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+            TomTom Live Traffic
+          </div>
+        </div>
+      )}
 
       {showCorridorBadge && (
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none">
+        <div className="absolute top-3 right-3 z-[400] pointer-events-none">
           <div className="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-[11px] font-bold tracking-wider uppercase backdrop-blur-md shadow-[0_0_20px_rgba(16,185,129,0.35)]">
             Active Green Corridor
           </div>
@@ -461,5 +392,5 @@ export const TacticalMap: React.FC<TacticalMapProps> = (props) => {
   if (GOOGLE_MAPS_API_KEY && GOOGLE_MAPS_API_KEY.trim().length > 0) {
     return <GoogleMapLayer {...props} apiKey={GOOGLE_MAPS_API_KEY} />;
   }
-  return <FallbackTacticalSvgMap {...props} />;
+  return <LiveLeafletDarkMap {...props} />;
 };

@@ -1,7 +1,15 @@
-import React from 'react';
-import { AlertTriangle, CheckCircle2, Navigation, Route } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  Building2,
+  CheckCircle2,
+  Gauge,
+  Navigation,
+  Route,
+} from 'lucide-react';
 import { TacticalMap } from '../components/TacticalMap';
 import { useEmergency } from '../context/EmergencyContext';
+import type { HospitalFacility } from '../types/emergency';
 
 export const DriverView: React.FC = () => {
   const {
@@ -10,11 +18,23 @@ export const DriverView: React.FC = () => {
     ambulances,
     activeAmbulance,
     hospital,
+    hospitals,
     acceptDispatch,
     markPatientPicked,
     completeTrip,
     notify,
   } = useEmergency();
+
+  const [selectedHospitalId, setSelectedHospitalId] = useState<string>('');
+
+  useEffect(() => {
+    if (!selectedHospitalId && hospitals.length > 0) {
+      setSelectedHospitalId(hospitals[0].id);
+    }
+  }, [hospitals, selectedHospitalId]);
+
+  const chosenHospital: HospitalFacility | undefined =
+    hospitals.find((h) => h.id === selectedHospitalId) ?? hospitals[0] ?? hospital ?? undefined;
 
   const etaMins = incident ? Math.max(1, Math.ceil(incident.etaSeconds / 60)) : 0;
   const isTransporting = incident?.status === 'PATIENT_PICKED';
@@ -24,8 +44,15 @@ export const DriverView: React.FC = () => {
       : incident.routeToAccident
     : [];
 
+  const roadBadgeClass =
+    incident?.roadCondition === 'HEAVY'
+      ? 'bg-red-500/15 border-red-500/40 text-red-300'
+      : incident?.roadCondition === 'MODERATE'
+        ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+        : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300';
+
   return (
-    <div className="h-full flex flex-col bg-[#0A0E17]">
+    <div className="h-full flex flex-col bg-[#0A0E17] overflow-y-auto">
       <div className="px-4 py-3 bg-[#111827] border-b border-white/[0.08]">
         <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-red-500/15 border border-red-500/40">
           <div className="flex items-center gap-2">
@@ -44,7 +71,7 @@ export const DriverView: React.FC = () => {
         </div>
       </div>
 
-      <div className="relative flex-1 min-h-[280px]">
+      <div className="relative h-60 sm:flex-1 min-h-[220px] shrink-0">
         <TacticalMap
           center={activeAmbulance?.location ?? userLocation}
           routePolylines={
@@ -55,7 +82,8 @@ export const DriverView: React.FC = () => {
           accidentLocation={incident?.location ?? null}
           userLocation={userLocation}
           ambulances={ambulances}
-          hospital={hospital}
+          hospital={chosenHospital ?? hospital}
+          hospitals={hospitals}
         />
 
         {incident && incident.status !== 'COMPLETED' && (
@@ -63,7 +91,7 @@ export const DriverView: React.FC = () => {
             <Navigation className="w-4 h-4 text-orange-400" />
             <span className="text-xs font-semibold text-slate-100">
               {isTransporting
-                ? `Routing to ${hospital?.name ?? 'Nearest Open Hospital'}`
+                ? `Routing to ${chosenHospital?.name ?? 'Selected Hospital'}`
                 : `Routing to ${incident.address}`}
             </span>
           </div>
@@ -74,23 +102,38 @@ export const DriverView: React.FC = () => {
         {incident ? (
           <>
             <div className="p-3.5 rounded-2xl bg-[#161E2E] border border-white/[0.08] space-y-2.5">
-              <div className="flex items-start gap-2.5">
-                <Route className="w-4 h-4 text-orange-400 mt-0.5 shrink-0" />
-                <div>
-                  <p className="text-[11px] text-slate-400 uppercase font-semibold">Route</p>
-                  <p className="text-sm font-bold text-slate-100">
-                    {isTransporting
-                      ? 'Traffic-Aware Hospital Corridor'
-                      : 'Traffic-Aware Dispatch Route'}
-                  </p>
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2.5">
+                  <Route className="w-4 h-4 text-orange-400 mt-0.5 shrink-0" />
+                  <div>
+                    <p className="text-[11px] text-slate-400 uppercase font-semibold">
+                      Route &amp; Road Conditions
+                    </p>
+                    <p className="text-sm font-bold text-slate-100">
+                      {incident.distanceKm !== undefined
+                        ? `${incident.distanceKm} km`
+                        : chosenHospital?.distanceMeters !== undefined
+                          ? `${(chosenHospital.distanceMeters / 1000).toFixed(1)} km`
+                          : 'Calculating distance'}
+                    </p>
+                  </div>
                 </div>
+
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold ${roadBadgeClass}`}
+                >
+                  <Gauge className="w-3.5 h-3.5" />
+                  {incident.roadConditionLabel ?? 'Live Traffic-Aware'}
+                </span>
               </div>
 
               <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between">
                 <div>
                   <p className="text-[11px] text-slate-400 uppercase font-semibold">Target</p>
                   <p className="text-sm font-bold text-slate-100">
-                    {isTransporting ? hospital?.name ?? 'Assigned Hospital' : incident.address}
+                    {isTransporting
+                      ? chosenHospital?.name ?? 'Assigned Hospital'
+                      : incident.address}
                   </p>
                 </div>
                 <span className="px-2 py-1 rounded-lg bg-slate-800 text-[11px] font-mono-hud text-slate-300">
@@ -111,14 +154,70 @@ export const DriverView: React.FC = () => {
             )}
 
             {incident.status === 'ACCEPTED' && (
-              <button
-                onClick={() =>
-                  markPatientPicked().catch((err) => notify((err as Error).message))
-                }
-                className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-slate-950 font-extrabold text-sm tracking-wide shadow-[0_0_24px_rgba(249,115,22,0.45)] cursor-pointer"
-              >
-                ARRIVED • PATIENT PICKED UP
-              </button>
+              <div className="space-y-2.5">
+                {hospitals.length > 0 && (
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                      <Building2 className="w-3.5 h-3.5 text-blue-400" />
+                      Select Destination Hospital ({hospitals.length} nearby)
+                    </p>
+                    <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                      {hospitals.map((h) => {
+                        const isSelected = chosenHospital?.id === h.id;
+                        const km =
+                          h.distanceMeters !== undefined
+                            ? `${(h.distanceMeters / 1000).toFixed(2)} km`
+                            : '—';
+                        return (
+                          <button
+                            key={h.id}
+                            type="button"
+                            onClick={() => setSelectedHospitalId(h.id)}
+                            className={`w-full p-2.5 rounded-xl border text-left flex items-center justify-between gap-2 transition cursor-pointer ${
+                              isSelected
+                                ? 'bg-blue-500/15 border-blue-500/60 text-white'
+                                : 'bg-[#161E2E] border-white/[0.08] text-slate-300 hover:border-white/20'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-xs font-bold truncate">{h.name}</span>
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 ${
+                                    h.isPartner
+                                      ? 'bg-emerald-500/20 text-emerald-300'
+                                      : 'bg-blue-500/20 text-blue-300'
+                                  }`}
+                                >
+                                  {h.isPartner ? 'PARTNER' : 'HOSPITAL'}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-slate-400 truncate">
+                                {h.address ?? 'Emergency Care'}
+                              </p>
+                            </div>
+                            <span className="font-mono-hud text-xs font-bold text-orange-300 shrink-0">
+                              {km}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  onClick={() =>
+                    markPatientPicked(chosenHospital).catch((err) =>
+                      notify((err as Error).message)
+                    )
+                  }
+                  className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-slate-950 font-extrabold text-sm tracking-wide shadow-[0_0_24px_rgba(249,115,22,0.45)] cursor-pointer"
+                >
+                  ARRIVED • PATIENT PICKED UP
+                  {chosenHospital ? ` → ${chosenHospital.name}` : ''}
+                </button>
+              </div>
             )}
 
             {incident.status === 'PATIENT_PICKED' && (
