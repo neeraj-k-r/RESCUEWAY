@@ -105,12 +105,6 @@ export const DriverView: React.FC = () => {
     ];
   }, [hospitalSearch, hospitals, searchedHospitals]);
 
-  useEffect(() => {
-    if (!selectedHospitalId && displayedHospitals.length > 0) {
-      setSelectedHospitalId(displayedHospitals[0].id);
-    }
-  }, [displayedHospitals, selectedHospitalId]);
-
   const allKnownHospitals = useMemo(() => {
     const map = new Map<string, HospitalFacility>();
     for (const h of hospitals) map.set(h.id, h);
@@ -137,17 +131,15 @@ export const DriverView: React.FC = () => {
         };
       }
     }
-    return (
-      allKnownHospitals.find((h) => h.id === incident?.hospitalId) ??
-      allKnownHospitals.find((h) => h.id === selectedHospitalId) ??
-      displayedHospitals[0] ??
-      hospital ??
-      undefined
-    );
+    if (selectedHospitalId) {
+      return allKnownHospitals.find((h) => h.id === selectedHospitalId);
+    }
+    if (incident?.hospitalId) {
+      return allKnownHospitals.find((h) => h.id === incident.hospitalId);
+    }
+    return undefined;
   }, [
     allKnownHospitals,
-    displayedHospitals,
-    hospital,
     incident?.hospitalId,
     incident?.hospitalLocation,
     incident?.hospitalName,
@@ -267,22 +259,22 @@ export const DriverView: React.FC = () => {
                 </span>
               </div>
 
-              {chosenHospital && (
-                <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-1.5 min-w-0 text-slate-300">
-                    <Building2 className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-                    <span className="truncate">
-                      Attached Hospital:{' '}
-                      <strong className="text-slate-100">{chosenHospital.name}</strong>
-                    </span>
-                  </div>
-                  <span className="font-mono-hud font-bold text-blue-300 shrink-0">
-                    {attachedHospitalDistanceKm !== null
-                      ? `${attachedHospitalDistanceKm} km • ~${attachedApproxMins} min`
-                      : '—'}
+              <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-1.5 min-w-0 text-slate-300">
+                  <Building2 className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                  <span className="truncate">
+                    Attached Hospital:{' '}
+                    <strong className="text-slate-100">
+                      {chosenHospital ? chosenHospital.name : 'Not selected yet'}
+                    </strong>
                   </span>
                 </div>
-              )}
+                <span className="font-mono-hud font-bold text-blue-300 shrink-0">
+                  {attachedHospitalDistanceKm !== null
+                    ? `${attachedHospitalDistanceKm} km • ~${attachedApproxMins} min`
+                    : '—'}
+                </span>
+              </div>
             </div>
 
             {incident.status === 'REPORTED' && (
@@ -380,15 +372,20 @@ export const DriverView: React.FC = () => {
                 </div>
 
                 <button
-                  onClick={() =>
+                  onClick={() => {
+                    if (!chosenHospital) {
+                      notify('Please select a destination hospital from the list above');
+                      return;
+                    }
                     markPatientPicked(chosenHospital).catch((err) =>
                       notify((err as Error).message)
-                    )
-                  }
+                    );
+                  }}
                   className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-slate-950 font-extrabold text-sm tracking-wide shadow-[0_0_24px_rgba(249,115,22,0.45)] cursor-pointer"
                 >
-                  ARRIVED • PATIENT PICKED UP
-                  {chosenHospital ? ` → ${chosenHospital.name}` : ''}
+                  {chosenHospital
+                    ? `ARRIVED • PATIENT PICKED UP → ${chosenHospital.name}`
+                    : 'SELECT A HOSPITAL ABOVE TO CONTINUE'}
                 </button>
               </div>
             )}
