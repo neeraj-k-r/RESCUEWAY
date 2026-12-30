@@ -174,12 +174,12 @@ export const DriverView: React.FC = () => {
         <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-red-500/15 border border-red-500/40">
           <div className="flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
-            <span className="text-xs font-extrabold tracking-wide text-red-200 uppercase">
+            <span className="text-xs font-bold text-red-100">
               {!incident
-                ? 'STANDBY • LISTENING FOR DISPATCHES'
+                ? 'Ready • Waiting for emergency calls'
                 : incident.status === 'COMPLETED'
-                  ? 'TRIP COMPLETED • UNIT AVAILABLE'
-                  : `INCIDENT #${incident.code} • ETA: ${etaMins} MINS`}
+                  ? 'Trip Finished • Ready for next call'
+                  : `Emergency #${incident.code} • About ${etaMins} min away`}
             </span>
           </div>
           <span className="font-mono-hud text-[11px] font-bold text-orange-300">
@@ -284,9 +284,9 @@ export const DriverView: React.FC = () => {
                 onClick={() =>
                   acceptDispatch().catch((err) => notify((err as Error).message))
                 }
-                className="w-full py-3.5 px-4 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 font-extrabold text-sm tracking-wide shadow-[0_0_24px_rgba(249,115,22,0.4)] cursor-pointer"
+                className="w-full py-3.5 px-4 rounded-2xl bg-orange-500 hover:bg-orange-400 text-slate-950 font-extrabold text-sm shadow-lg cursor-pointer transition"
               >
-                ACCEPT DISPATCH • START NAVIGATION
+                Accept Ride &amp; Start Navigation
               </button>
             )}
 
@@ -376,18 +376,18 @@ export const DriverView: React.FC = () => {
                 <button
                   onClick={() => {
                     if (!chosenHospital) {
-                      notify('Please select a destination hospital from the list above');
+                      notify('Please choose a hospital from the list above');
                       return;
                     }
                     markPatientPicked(chosenHospital).catch((err) =>
                       notify((err as Error).message)
                     );
                   }}
-                  className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-slate-950 font-extrabold text-sm tracking-wide shadow-[0_0_24px_rgba(249,115,22,0.45)] cursor-pointer"
+                  className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-slate-950 font-extrabold text-sm shadow-lg cursor-pointer transition"
                 >
                   {chosenHospital
-                    ? `ARRIVED • PATIENT PICKED UP → ${chosenHospital.name}`
-                    : 'SELECT A HOSPITAL ABOVE TO CONTINUE'}
+                    ? `Picked Up Patient • Go to ${chosenHospital.name}`
+                    : 'Choose a Hospital Above First'}
                 </button>
               </div>
             )}
@@ -397,9 +397,9 @@ export const DriverView: React.FC = () => {
                 onClick={() =>
                   completeTrip().catch((err) => notify((err as Error).message))
                 }
-                className="w-full py-3.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm tracking-wide flex items-center justify-center gap-2 shadow-[0_0_24px_rgba(16,185,129,0.45)] cursor-pointer"
+                className="w-full py-3.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg cursor-pointer transition"
               >
-                <CheckCircle2 className="w-4 h-4" /> COMPLETE TRIP • HANDOVER AT HOSPITAL
+                <CheckCircle2 className="w-4 h-4" /> Arrived at Hospital • Finish Trip
               </button>
             )}
           </>

@@ -14,25 +14,25 @@ const RescueWayShell: React.FC = () => {
   const { activeRole, socketConnected, toastMessage, dismissToast } = useEmergency();
 
   return (
-    <div className="min-h-[100dvh] w-full bg-[#070B12] text-slate-100 flex flex-col relative overflow-hidden">
-      {/* Subtle tactical ambient backdrop */}
-      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,rgba(239,68,68,0.06),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(59,130,246,0.05),transparent_50%)]" />
+    <div className="min-h-[100dvh] w-full bg-[#0B1120] text-slate-100 flex flex-col relative overflow-hidden">
+      {/* Soft ambient backdrop */}
+      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,rgba(59,130,246,0.08),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(239,68,68,0.05),transparent_50%)]" />
 
       {/* Top Brand Bar */}
-      <header className="relative h-14 px-4 sm:px-6 bg-[#0A0E17]/90 border-b border-white/[0.08] backdrop-blur-xl flex items-center justify-between shrink-0 z-30">
+      <header className="relative h-14 px-4 sm:px-6 bg-[#0F172A]/95 border-b border-slate-800 backdrop-blur-xl flex items-center justify-between shrink-0 z-30">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-red-500/25 to-red-600/10 border border-red-500/40 flex items-center justify-center text-red-400 shadow-[0_0_20px_rgba(239,68,68,0.3)]">
-            <ShieldPlus className="w-4 h-4" />
+          <div className="w-9 h-9 rounded-2xl bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-400">
+            <ShieldPlus className="w-5 h-5" />
           </div>
           <div className="flex items-center gap-2.5">
-            <span className="text-sm font-black tracking-[0.14em] text-white">RESCUEWAY</span>
-            <span className="hidden md:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-white/[0.04] border border-white/[0.07] text-[10px] font-semibold tracking-wider uppercase text-slate-400">
+            <span className="text-base font-extrabold tracking-tight text-white">RescueWay</span>
+            <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-800/80 border border-slate-700 text-[11px] font-medium text-slate-300">
               <span
-                className={`w-1.5 h-1.5 rounded-full ${
+                className={`w-2 h-2 rounded-full ${
                   socketConnected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
                 }`}
               />
-              {socketConnected ? 'Live Tactical HUD' : 'Standby'}
+              {socketConnected ? 'Connected' : 'Ready'}
             </span>
           </div>
         </div>

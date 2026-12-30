@@ -28,15 +28,15 @@ export const PoliceView: React.FC = () => {
 
   return (
     <div className="h-full flex flex-col bg-[#0A0E17]">
-      <div className="px-4 py-3 bg-[#111827] border-b border-white/[0.08] flex items-center justify-between">
+      <div className="px-4 py-3 bg-[#0F172A] border-b border-slate-800 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <ShieldAlert className="w-4 h-4 text-emerald-400" />
-          <span className="text-xs font-extrabold tracking-wider uppercase text-slate-100">
-            Green Corridor Command
+          <span className="text-xs font-bold text-slate-100">
+            Traffic Clearance
           </span>
         </div>
-        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 border border-emerald-500/35 text-emerald-300">
-          {junctions.length > 0 ? 'CORRIDOR ACTIVE' : 'MONITORING'}
+        <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/15 border border-emerald-500/35 text-emerald-300">
+          {junctions.length > 0 ? 'Ambulance Approaching' : 'Monitoring Roads'}
         </span>
       </div>
 

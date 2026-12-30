@@ -4,10 +4,10 @@ import { useEmergency } from '../context/EmergencyContext';
 import type { CitizenNavTab } from '../types/emergency';
 
 const NAV_ITEMS: { id: CitizenNavTab; label: string; icon: React.ReactNode }[] = [
-  { id: 'report', label: 'Report', icon: <Radio className="w-4 h-4" /> },
+  { id: 'report', label: 'Get Help', icon: <Radio className="w-4 h-4" /> },
   { id: 'live_map', label: 'Live Map', icon: <Map className="w-4 h-4" /> },
-  { id: 'alerts', label: 'Traffic Alerts', icon: <BellRing className="w-4 h-4" /> },
-  { id: 'profile', label: 'My Profile', icon: <User className="w-4 h-4" /> },
+  { id: 'alerts', label: 'Road Alerts', icon: <BellRing className="w-4 h-4" /> },
+  { id: 'profile', label: 'Account', icon: <User className="w-4 h-4" /> },
 ];
 
 export const BottomNav: React.FC = () => {

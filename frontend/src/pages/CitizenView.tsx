@@ -96,10 +96,10 @@ export const CitizenView: React.FC = () => {
               <MapPin className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <p className="text-[10px] font-bold tracking-wider uppercase text-slate-400">
+              <p className="text-[11px] font-semibold text-slate-400">
                 {isGpsLocked
-                  ? `Live GPS (±${gpsAccuracyMeters ?? 10}m)`
-                  : 'Default Map Center (Enable GPS)'}
+                  ? `Your Location (Accurate within ${gpsAccuracyMeters ?? 10}m)`
+                  : 'Your Location (Enable GPS for best accuracy)'}
               </p>
               <p className="text-xs font-mono-hud font-semibold text-slate-100 truncate">
                 {userLocation.lat.toFixed(5)}, {userLocation.lng.toFixed(5)}
@@ -117,25 +117,25 @@ export const CitizenView: React.FC = () => {
         </button>
       </div>
 
-      <div className="bg-[#111827] border-t border-white/[0.08] px-4 pt-4 pb-3 space-y-3.5">
+      <div className="bg-[#0F172A] border-t border-slate-800 px-4 pt-4 pb-3 space-y-3.5">
         <button
           onClick={() => {
             reportAccident(selectedTag).catch((err) => notify((err as Error).message));
           }}
-          className="w-full py-4 px-5 rounded-2xl bg-gradient-to-r from-red-600 to-red-500 text-white shadow-[0_0_32px_rgba(239,68,68,0.45)] hover:shadow-[0_0_42px_rgba(239,68,68,0.65)] active:scale-[0.99] transition flex flex-col items-center justify-center gap-0.5 cursor-pointer animate-sos-pulse"
+          className="w-full py-4 px-5 rounded-2xl bg-gradient-to-r from-red-600 to-rose-500 text-white shadow-[0_6px_28px_rgba(239,68,68,0.4)] hover:brightness-110 active:scale-[0.99] transition flex flex-col items-center justify-center gap-0.5 cursor-pointer"
         >
           <div className="flex items-center gap-2">
             <Siren className="w-5 h-5" />
-            <span className="text-base font-extrabold tracking-wide">REPORT ACCIDENT</span>
+            <span className="text-base font-extrabold tracking-wide">GET HELP NOW</span>
           </div>
-          <span className="text-[11px] font-semibold tracking-wider text-red-100/90 uppercase">
-            Tap to Dispatch Nearest Ambulance
+          <span className="text-xs font-medium text-red-100">
+            Tap to call the nearest ambulance
           </span>
         </button>
 
         <div>
-          <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">
-            Incident quick tags:
+          <p className="text-xs font-semibold text-slate-300 mb-2">
+            What happened?
           </p>
           <div className="grid grid-cols-2 gap-2">
             {INCIDENT_TAGS.map(({ tag, icon }) => {
@@ -158,11 +158,11 @@ export const CitizenView: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex items-center justify-between pt-2 border-t border-white/[0.06] text-xs">
-          <span className="text-slate-400">Nearby verified ambulances (15km):</span>
+        <div className="flex items-center justify-between pt-2 border-t border-slate-800 text-xs">
+          <span className="text-slate-400">Ambulances nearby:</span>
           <span className="flex items-center gap-1.5 font-semibold text-emerald-400">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            {ambulances.length} active in area
+            {ambulances.length} ready to help
           </span>
         </div>
       </div>
