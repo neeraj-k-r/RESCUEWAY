@@ -15,14 +15,14 @@ export const BottomNav: React.FC = () => {
   const activeAlertsCount = trafficAlerts.filter((a) => a.active).length;
 
   return (
-    <nav className="w-full bg-[#0D131F]/95 border-t border-white/[0.08] px-3 py-2 flex items-center justify-around backdrop-blur-xl">
+    <nav className="w-full bg-[#0D131F]/95 border-t border-white/[0.08] px-2 sm:px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center justify-around backdrop-blur-xl shrink-0">
       {NAV_ITEMS.map((item) => {
         const isActive = citizenTab === item.id;
         return (
           <button
             key={item.id}
             onClick={() => setCitizenTab(item.id)}
-            className={`relative flex flex-col items-center gap-1 px-4 py-1.5 rounded-2xl transition-all cursor-pointer ${
+            className={`relative flex flex-col items-center gap-1 px-2.5 sm:px-4 py-1.5 rounded-2xl transition-all cursor-pointer ${
               isActive
                 ? 'text-red-400 bg-red-500/10 border border-red-500/25 shadow-[0_0_16px_rgba(239,68,68,0.12)]'
                 : 'text-slate-400 hover:text-slate-200 border border-transparent'

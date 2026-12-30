@@ -65,7 +65,7 @@ export const HospitalView: React.FC = () => {
           hospital={hospital}
           hospitals={hospitals}
         />
-        <div className="absolute top-3 left-3 px-3 py-1.5 rounded-xl bg-[#111827]/90 border border-blue-500/35 text-xs font-semibold text-blue-300 flex items-center gap-1.5 backdrop-blur-md">
+        <div className="absolute top-3 left-3 max-w-[calc(100%-4.5rem)] px-3 py-1.5 rounded-xl bg-[#111827]/90 border border-blue-500/35 text-xs font-semibold text-blue-300 flex items-center gap-1.5 backdrop-blur-md truncate">
           <Building2 className="w-3.5 h-3.5" />
           Live Hospital Network ({hospitals.length})
         </div>

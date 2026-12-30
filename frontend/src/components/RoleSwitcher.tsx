@@ -1,5 +1,5 @@
 import React from 'react';
-import { Ambulance, Building2, CarFront, LogIn, ShieldAlert, Siren } from 'lucide-react';
+import { Ambulance, Building2, CarFront, LogIn, LogOut, ShieldAlert, Siren } from 'lucide-react';
 import { useEmergency } from '../context/EmergencyContext';
 import type { UserRole } from '../types/emergency';
 
@@ -35,7 +35,7 @@ const ROLE_META: Record<
 };
 
 export const RoleSwitcher: React.FC = () => {
-  const { user, activeRole, setActiveRole, setShowOnboarding } = useEmergency();
+  const { user, activeRole, setActiveRole, setShowOnboarding, logout } = useEmergency();
 
   if (!user) {
     return (
@@ -57,7 +57,7 @@ export const RoleSwitcher: React.FC = () => {
       : [user.role];
 
   return (
-    <div className="fixed top-3 right-3 z-50 flex items-center gap-1 p-1 rounded-full bg-[#111827]/90 border border-white/10 backdrop-blur-xl shadow-2xl">
+    <div className="fixed top-2.5 right-2.5 sm:top-3 sm:right-3 z-50 flex items-center gap-1 p-1 rounded-full bg-[#111827]/90 border border-white/10 backdrop-blur-xl shadow-2xl">
       {allowedRoles.map((role) => {
         const meta = ROLE_META[role];
         const isActive = activeRole === role;
@@ -65,7 +65,7 @@ export const RoleSwitcher: React.FC = () => {
           <button
             key={role}
             onClick={() => setActiveRole(role)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
               isActive
                 ? `${meta.accent} border shadow-sm`
                 : 'text-slate-400 hover:text-slate-200 border border-transparent'
@@ -76,6 +76,13 @@ export const RoleSwitcher: React.FC = () => {
           </button>
         );
       })}
+      <button
+        onClick={logout}
+        className="p-1.5 rounded-full text-slate-400 hover:text-red-300 hover:bg-red-500/15 transition cursor-pointer"
+        title="Sign Out"
+      >
+        <LogOut className="w-3.5 h-3.5" />
+      </button>
     </div>
   );
 };

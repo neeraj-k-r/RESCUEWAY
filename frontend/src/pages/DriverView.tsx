@@ -205,9 +205,9 @@ export const DriverView: React.FC = () => {
         />
 
         {incident && incident.status !== 'COMPLETED' && (
-          <div className="absolute top-3 left-3 flex items-center gap-2 px-3 py-2 rounded-xl bg-[#111827]/90 border border-orange-500/40 backdrop-blur-md shadow-lg">
-            <Navigation className="w-4 h-4 text-orange-400" />
-            <span className="text-xs font-semibold text-slate-100">
+          <div className="absolute top-3 left-3 max-w-[calc(100%-4.5rem)] flex items-center gap-2 px-3 py-2 rounded-xl bg-[#111827]/90 border border-orange-500/40 backdrop-blur-md shadow-lg">
+            <Navigation className="w-4 h-4 text-orange-400 shrink-0" />
+            <span className="text-xs font-semibold text-slate-100 truncate">
               {isTransporting
                 ? `Routing to ${chosenHospital?.name ?? 'Selected Hospital'}`
                 : `Routing to ${incident.address}`}

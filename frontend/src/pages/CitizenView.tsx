@@ -90,7 +90,7 @@ export const CitizenView: React.FC = () => {
           hospitals={hospitals}
         />
 
-        <div className="absolute top-4 left-4 right-4 sm:right-auto sm:w-80">
+        <div className="absolute top-3 left-3 right-14 sm:right-auto sm:w-80">
           <div className="flex items-center gap-3 px-3.5 py-2.5 rounded-2xl bg-[#111827]/90 border border-white/[0.08] backdrop-blur-xl shadow-xl">
             <div className="w-8 h-8 rounded-xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-400">
               <MapPin className="w-4 h-4" />

@@ -14,7 +14,7 @@ const RescueWayShell: React.FC = () => {
   const { activeRole, socketConnected, toastMessage, dismissToast } = useEmergency();
 
   return (
-    <div className="min-h-screen w-full bg-[#070B12] text-slate-100 flex flex-col relative overflow-hidden">
+    <div className="min-h-[100dvh] w-full bg-[#070B12] text-slate-100 flex flex-col relative overflow-hidden">
       {/* Subtle tactical ambient backdrop */}
       <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,rgba(239,68,68,0.06),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(59,130,246,0.05),transparent_50%)]" />
 
@@ -56,7 +56,7 @@ const RescueWayShell: React.FC = () => {
 
       {/* Main Operational Viewport */}
       <main className="relative z-10 flex-1 flex items-stretch justify-center p-0 sm:p-4 lg:p-5 overflow-hidden">
-        <div className="w-full max-w-5xl h-[calc(100vh-3.5rem)] sm:h-[calc(100vh-5.5rem)] sm:rounded-3xl sm:border sm:border-white/[0.09] overflow-hidden shadow-[0_24px_80px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.06)] bg-[#0A0E17]">
+        <div className="w-full max-w-5xl h-[calc(100dvh-3.5rem)] sm:h-[calc(100dvh-5.5rem)] sm:rounded-3xl sm:border sm:border-white/[0.09] overflow-hidden shadow-[0_24px_80px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.06)] bg-[#0A0E17]">
           {activeRole === 'CITIZEN' && <CitizenView />}
           {activeRole === 'DRIVER' && <DriverView />}
           {activeRole === 'COMMUTER' && <CommuterView />}

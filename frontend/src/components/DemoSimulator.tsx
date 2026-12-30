@@ -23,7 +23,7 @@ export const DemoSimulator: React.FC = () => {
   const [collapsed, setCollapsed] = useState<boolean>(true);
 
   return (
-    <div className="fixed bottom-3 left-3 z-40 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-[#111827]/95 border border-white/10 backdrop-blur-xl shadow-[0_12px_40px_rgba(0,0,0,0.65)] overflow-hidden transition-all">
+    <div className="hidden sm:block fixed bottom-3 left-3 z-40 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-[#111827]/95 border border-white/10 backdrop-blur-xl shadow-[0_12px_40px_rgba(0,0,0,0.65)] overflow-hidden transition-all">
       <button
         onClick={() => setCollapsed((c) => !c)}
         className="w-full flex items-center justify-between gap-3 px-3.5 py-2 bg-[#161E2E]/90 hover:bg-[#1C263B]/90 transition cursor-pointer"
