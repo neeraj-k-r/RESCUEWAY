@@ -219,26 +219,28 @@ export const DriverView: React.FC = () => {
       <div className="p-4 bg-[#111827] border-t border-white/[0.08] space-y-3">
         {incident ? (
           <>
-            <div className="p-3.5 rounded-2xl bg-[#161E2E] border border-white/[0.08] space-y-2.5">
+            <div className="p-4 rounded-2xl bg-[#161E2E]/95 border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-start gap-2.5">
-                  <Route className="w-4 h-4 text-orange-400 mt-0.5 shrink-0" />
+                  <div className="w-8 h-8 rounded-xl bg-orange-500/15 border border-orange-500/30 flex items-center justify-center text-orange-400 shrink-0">
+                    <Route className="w-4 h-4" />
+                  </div>
                   <div>
-                    <p className="text-[11px] text-slate-400 uppercase font-semibold">
-                      Route &amp; Road Conditions
+                    <p className="text-[10px] text-slate-400 uppercase font-bold tracking-wider">
+                      Route Distance
                     </p>
-                    <p className="text-sm font-bold text-slate-100">
+                    <p className="font-mono-hud text-base font-extrabold text-slate-100">
                       {incident.distanceKm !== undefined
                         ? `${incident.distanceKm} km`
                         : chosenHospital?.distanceMeters !== undefined
                           ? `${(chosenHospital.distanceMeters / 1000).toFixed(1)} km`
-                          : 'Calculating distance'}
+                          : 'Calculating'}
                     </p>
                   </div>
                 </div>
 
                 <span
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold ${roadBadgeClass}`}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-bold ${roadBadgeClass}`}
                 >
                   <Gauge className="w-3.5 h-3.5" />
                   {incident.roadConditionLabel ?? 'Live Traffic-Aware'}

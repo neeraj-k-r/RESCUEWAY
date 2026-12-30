@@ -15,24 +15,26 @@ export const BottomNav: React.FC = () => {
   const activeAlertsCount = trafficAlerts.filter((a) => a.active).length;
 
   return (
-    <nav className="w-full bg-[#111827]/95 border-t border-white/[0.08] px-2 py-2 flex items-center justify-around backdrop-blur-xl">
+    <nav className="w-full bg-[#0D131F]/95 border-t border-white/[0.08] px-3 py-2 flex items-center justify-around backdrop-blur-xl">
       {NAV_ITEMS.map((item) => {
         const isActive = citizenTab === item.id;
         return (
           <button
             key={item.id}
             onClick={() => setCitizenTab(item.id)}
-            className={`relative flex flex-col items-center gap-1 px-3 py-1 rounded-xl transition cursor-pointer ${
-              isActive ? 'text-red-400' : 'text-slate-400 hover:text-slate-200'
+            className={`relative flex flex-col items-center gap-1 px-4 py-1.5 rounded-2xl transition-all cursor-pointer ${
+              isActive
+                ? 'text-red-400 bg-red-500/10 border border-red-500/25 shadow-[0_0_16px_rgba(239,68,68,0.12)]'
+                : 'text-slate-400 hover:text-slate-200 border border-transparent'
             }`}
           >
             {item.icon}
             <span className="text-[11px] font-semibold">{item.label}</span>
             {item.id === 'live_map' && incident && incident.status !== 'IDLE' && (
-              <span className="absolute top-0.5 right-2 w-2 h-2 rounded-full bg-orange-500 animate-pulse" />
+              <span className="absolute top-1 right-2.5 w-2 h-2 rounded-full bg-orange-500 animate-pulse" />
             )}
             {item.id === 'alerts' && activeAlertsCount > 0 && (
-              <span className="absolute -top-0.5 right-2 px-1 min-w-[16px] h-4 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center">
+              <span className="absolute top-0.5 right-2 px-1 min-w-[16px] h-4 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center shadow">
                 {activeAlertsCount}
               </span>
             )}

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { GoogleMap, Marker, Polyline, useJsApiLoader } from '@react-google-maps/api';
 import L from 'leaflet';
+import { Crosshair, Minus, Plus } from 'lucide-react';
 import { DARK_TACTICAL_MAP_STYLE, MAP_DEFAULT_CENTER } from '../constants/mapStyles';
 import type { AmbulanceUnit, HospitalFacility, LatLng, TrafficJunction } from '../types/emergency';
 
@@ -366,26 +367,26 @@ const LiveLeafletDarkMap: React.FC<TacticalMapProps> = ({
         <button
           type="button"
           onClick={handleZoomIn}
-          className="w-8 h-8 rounded-lg bg-[#111827]/90 border border-white/15 text-slate-200 hover:text-white font-bold text-sm flex items-center justify-center shadow-lg cursor-pointer backdrop-blur-md"
+          className="w-9 h-9 rounded-xl bg-[#111827]/90 border border-white/15 text-slate-200 hover:text-white hover:bg-[#1E293B] flex items-center justify-center shadow-lg cursor-pointer backdrop-blur-md transition"
           title="Zoom in"
         >
-          +
+          <Plus className="w-4 h-4" />
         </button>
         <button
           type="button"
           onClick={handleZoomOut}
-          className="w-8 h-8 rounded-lg bg-[#111827]/90 border border-white/15 text-slate-200 hover:text-white font-bold text-sm flex items-center justify-center shadow-lg cursor-pointer backdrop-blur-md"
+          className="w-9 h-9 rounded-xl bg-[#111827]/90 border border-white/15 text-slate-200 hover:text-white hover:bg-[#1E293B] flex items-center justify-center shadow-lg cursor-pointer backdrop-blur-md transition"
           title="Zoom out"
         >
-          −
+          <Minus className="w-4 h-4" />
         </button>
         <button
           type="button"
           onClick={handleRecenter}
-          className="w-8 h-8 rounded-lg bg-blue-600/90 border border-blue-400/50 text-white hover:bg-blue-500 font-bold text-xs flex items-center justify-center shadow-lg cursor-pointer backdrop-blur-md"
+          className="w-9 h-9 rounded-xl bg-blue-600/90 border border-blue-400/50 text-white hover:bg-blue-500 flex items-center justify-center shadow-[0_0_16px_rgba(37,99,235,0.45)] cursor-pointer backdrop-blur-md transition"
           title="Re-center on my location"
         >
-          ◎
+          <Crosshair className="w-4 h-4" />
         </button>
       </div>
 
